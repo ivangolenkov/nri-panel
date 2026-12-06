@@ -1,0 +1,400 @@
+# Техническое задание: Веб-панель для словесной НРИ (NRI Panel)
+
+## 1. Обзор проекта и стек технологий
+
+Веб-приложение для сопровождения словесной настольной ролевой игры. Обеспечивает синхронизированный в реальном времени просмотр листов персонажей, личного блокнота, партии и журнала квестов для игроков, а также единую панель управления кампанией для гейммастера (ГМ).
+
+### Технологический стек
+* **Монорепозиторий:** `npm workspaces` (`backend/`, `frontend/`), Node.js 22 LTS, TypeScript (`strict: true`).
+* **Backend:** **NestJS 11**.
+* **База данных и ORM:** **SQLite** (`journal_mode = WAL`, `foreign_keys = ON`, `busy_timeout = 5000`, `connection_limit = 1`) + **Prisma ORM 6.x**.
+* **Real-time:** **Server-Sent Events (SSE)** через встроенный в NestJS `@Sse()` и RxJS `Subject` (с keep-alive heartbeat и принудительным закрытием сессий при отзыве токена).
+* **Обработка изображений:** `sharp` (ресайз аватаров до `256×256` WebP).
+* **Frontend:** **Vue 3** (`<script setup>`, Composition API, TypeScript), **Vite**, **Pinia**, **Vue Router**, **Tailwind CSS v4** (`@tailwindcss/vite`).
+* **Тестирование:** Jest + Supertest (интеграционные тесты бэкенда с реальной БД и поднятым приложением), Vitest + Vue Testing Library (интеграционные и компонентные тесты фронтенда), `testcontainers` (сквозной E2E-тест Docker-образа).
+* **Деплой:** единый multi-stage `Dockerfile`. Собранная статика фронтенда (`dist/`) и загруженные аватары раздаются самим NestJS через `@nestjs/serve-static` (с исключением префикса `/api`). Данные хранятся на примонтированном volume (`/data/db.sqlite` и `/data/uploads/`).
+
+---
+
+## 2. Правила работы для AI-агента (Workflow и Definition of Done)
+
+Вся разработка ведётся строго итеративно — **по одной атомарной задаче за раз**. Запрещено реализовывать несколько задач в одном шаге или пропускать этап тестирования и документирования.
+
+### Обязательный цикл выполнения каждой задачи (`TASK-XX`)
+1. **Изучение плана задачи:** перед написанием кода агент изучает готовую спецификацию задачи в `docs/tasks/TASK-XX.md` (цель и границы, список файлов, контракты, тест-кейсы) и инструкции в `AGENTS.md`.
+2. **Реализация:** написание кода строго в рамках плана `docs/tasks/TASK-XX.md`.
+3. **Интеграционное тестирование:**
+   * Каждая задача обязана быть покрыта интеграционными тестами.
+   * **Запрещено мокировать базу данных и бизнес-сервисы** в интеграционных тестах. Тесты должны поднимать реальный экземпляр NestJS-приложения (или Docker-окружение через `testcontainers` при тестировании контейнеризации/E2E) и работать с реальной изолированной SQLite-базой с применёнными миграциями Prisma.
+   * Проверяются как успешные сценарии (happy path), так и ошибки авторизации (`401`/`403`), валидации (`400`) и краевые случаи (например, гонки при списании очков).
+4. **Отчётность:** после успешного прогона всех тестов и линтера агент создаёт файл `docs/tasks/TASK-XX-result.md`, содержащий:
+   * краткое описание сделанного;
+   * список изменённых файлов;
+   * вывод/результаты прогона интеграционных тестов;
+   * заполненный чеклист соответствия **Definition of Done**.
+
+### Definition of Done (DoD) для каждой задачи
+- [ ] Изучен план задачи `docs/tasks/TASK-XX.md`, все его требования соблюдены.
+- [ ] Код соответствует требованиям ТЗ, типизирован (TypeScript `strict: true`, без `any`).
+- [ ] Написаны и успешно проходят интеграционные тесты на реальном окружении.
+- [ ] Все ранее написанные тесты проекта продолжают проходить (нет регрессий).
+- [ ] Проект собирается без ошибок (`npm run build` / `npm run typecheck`) и проходит линтер (`npm run lint`).
+- [ ] Создан файл `docs/tasks/TASK-XX-result.md` с подтверждением всех пунктов DoD.
+
+---
+
+## 3. Роли и авторизация
+
+Регистрация, логины и пароли отсутствуют. Доступ осуществляется по секретным токенам:
+* **Гейммастер (`GM`):** единый токен задаётся через переменную окружения `GM_TOKEN`. URL панели: `/gm/<GM_TOKEN>`. Полные права на управление кампанией и чтение заметок блокнота игроков (без права редактирования блокнота игрока).
+* **Игрок (`PLAYER`):** уникальный `accessToken` в таблице `Character`. URL панели: `/c/<character_token>`. Доступ только к своему персонажу, собственному блокноту, вкладке партии (с фильтрацией) и своим/общим квестам.
+
+### Механизм проверки (NestJS Guards)
+* Для REST API токен передаётся в заголовке `X-Access-Token`.
+* Для SSE (`GET /api/events`) токен передаётся в query-параметре `?token=...`.
+* `TokenGuard` определяет роль и кладёт в `request.user` объект `{ role: 'GM' }` или `{ role: 'PLAYER', characterId: string }`. При отсутствующем или невалидном токене возвращается `401 Unauthorized`.
+* `RolesGuard` с декоратором `@Roles('GM')` или `@Roles('PLAYER')` разграничивает эндпоинты:
+  * эндпоинты `/api/gm/*` доступны строго `GM` (`403 Forbidden` для `PLAYER`);
+  * эндпоинты `/api/me*`, `/api/party`, `/api/quests` доступны строго `PLAYER` (`403 Forbidden` для `GM`);
+  * SSE-поток `GET /api/events` доступен обеим ролям (`GM` и `PLAYER`).
+* При перевыпуске `accessToken` персонажа или удалении персонажа активные SSE-соединения этого токена принудительно закрываются сервером, а фронтенд игрока переходит на экран недействительной ссылки.
+
+---
+
+## 4. Модель данных (Prisma + SQLite)
+
+База данных при развёртывании стартует пустой (без предсозданных сид-персонажей или заклинаний) — все сущности создаются через интерфейс.
+
+```prisma
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum Visibility {
+  ALL
+  OWNER_AND_GM
+  OTHERS_AND_GM
+  GM_ONLY
+}
+
+enum EffectKind {
+  BUFF
+  DEBUFF
+  NEUTRAL
+}
+
+enum QuestStatus {
+  ACTIVE
+  COMPLETED
+  FAILED
+}
+
+model Character {
+  id                String            @id @default(cuid())
+  name              String
+  avatarUrl         String?
+  accessToken       String            @unique @default(cuid())
+  level             Int               @default(1)
+  strength          Int               @default(1)
+  agility           Int               @default(1)
+  magic             Int               @default(1)
+  unspentStatPoints Int               @default(0)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  skills            Skill[]
+  spells            Spell[]
+  statusEffects     StatusEffect[]
+  inventory         InventoryItem[]
+  notes             CharacterNote[]
+  playerNotes       PlayerNote[]
+  questAssignments  QuestAssignment[]
+}
+
+model Skill {
+  id          String    @id @default(cuid())
+  characterId String
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  name        String
+  description String    @default("")
+  level       Int       @default(0)
+}
+
+model Spell {
+  id          String    @id @default(cuid())
+  characterId String
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  name        String
+  description String    @default("")
+}
+
+model StatusEffect {
+  id          String     @id @default(cuid())
+  characterId String
+  character   Character  @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  name        String
+  description String     @default("")
+  kind        EffectKind @default(NEUTRAL)
+  duration    String?
+}
+
+model InventoryItem {
+  id          String    @id @default(cuid())
+  characterId String
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  name        String
+  quantity    Int       @default(1)
+  description String    @default("")
+}
+
+model CharacterNote {
+  id          String     @id @default(cuid())
+  characterId String
+  character   Character  @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  title       String
+  content     String     @default("")
+  visibility  Visibility @default(GM_ONLY)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+}
+
+model PlayerNote {
+  id          String    @id @default(cuid())
+  characterId String
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  title       String
+  content     String    @default("")
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Quest {
+  id          String            @id @default(cuid())
+  title       String
+  description String            @default("")
+  status      QuestStatus       @default(ACTIVE)
+  isGlobal    Boolean           @default(false)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  steps       QuestStep[]
+  assignments QuestAssignment[]
+}
+
+model QuestStep {
+  id        String      @id @default(cuid())
+  questId   String
+  quest     Quest       @relation(fields: [questId], references: [id], onDelete: Cascade)
+  sortOrder Int         @default(0)
+  title     String
+  status    QuestStatus @default(ACTIVE)
+  isHidden  Boolean     @default(false)
+}
+
+model QuestAssignment {
+  questId     String
+  characterId String
+  quest       Quest     @relation(fields: [questId], references: [id], onDelete: Cascade)
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@id([questId, characterId])
+}
+```
+
+---
+
+## 5. Функциональные требования и бизнес-логика
+
+### 5.1. Персонажи, характеристики и числовая валидация
+* Персонажи создаются, редактируются и удаляются мастером из интерфейса.
+* У каждого персонажа 3 характеристики: **Сила (`strength`)**, **Ловкость (`agility`)**, **Магия (`magic`)**.
+* **Правило валидации чисел:** все целочисленные поля при создании и ручной правке мастером (`level`, `strength`, `agility`, `magic`, `unspentStatPoints`, `Skill.level`, `InventoryItem.quantity`, `QuestStep.sortOrder`) ограничиваются только проверкой на целое число (`@IsInt()`). Отрицательные и нулевые значения допустимы.
+* **Повышение уровня ГМ:** эндпоинт `level-up` атомарно увеличивает `level` на `+1` и `unspentStatPoints` на `+1`. При многократном повышении очки накапливаются.
+* **Распределение очка игроком:** игрок отправляет запрос `spend-stat` с выбранной характеристикой. Операция **обязательно выполняется атомарно** (условный `updateMany` с `where: { id, unspentStatPoints: { gt: 0 } }` в транзакции), чтобы исключить race condition при двойном клике. Если `unspentStatPoints <= 0`, возвращается `400 Bad Request`.
+
+### 5.2. Навыки
+* Создаются, редактируются и удаляются только мастером.
+* Новый навык создаётся с `level = 0` по умолчанию (при необходимости ГМ может указать любое целое число).
+* **Правило отображения на фронтенде:**
+  * В интерфейсе **игрока**: если `level === 0`, цифра не выводится (только название, например: *«Стрельба из лука»*). Если `level > 0`, выводится со знаком `+` (*«Стрельба из лука +1»*). Если `level < 0`, выводится со знаком `-` (*«Стрельба из лука -1»*).
+  * В интерфейсе **ГМ**: рядом с кнопками `-` и `+` значение `0` отображается (приглушённым цветом), чтобы мастер видел текущее состояние.
+
+### 5.3. Известные заклинания
+* Отдельный список в листе персонажа (`Spell`: `name` и опциональное `description`).
+* Создаётся, редактируется и удаляется мастером из интерфейса.
+
+### 5.4. Статус-эффекты и инвентарь
+* **Статус-эффекты:** создаются, редактируются и удаляются мастером. Имеют тип (`BUFF` — зелёный, `DEBUFF` — красный, `NEUTRAL` — серый) и опциональную текстовую длительность.
+* **Инвентарь:** список предметов (`name`, `quantity`, `description`). Управляется мастером.
+
+### 5.5. Система заметок мастера и личный Блокнот игрока
+
+#### Мастерские заметки (`CharacterNote`) с 4 уровнями видимости
+Привязаны к персонажу. Создаются, редактируются и удаляются только мастером, который может в любой момент менять их `visibility`.
+
+**Матрица доступа (фильтрация СТРОГО на бэкенде):**
+
+| `visibility` | ГМ | Владелец персонажа (`GET /api/me`) | Другие игроки (`GET /api/party`) |
+| :--- | :---: | :---: | :---: |
+| `ALL` | Да | Да | Да |
+| `OWNER_AND_GM` | Да | Да | Нет |
+| `OTHERS_AND_GM` | Да | Нет | Да |
+| `GM_ONLY` | Да | Нет | Нет |
+
+* Недоступные текущему пользователю заметки не должны попадать в JSON-ответ.
+* Для доступных заметок поле `visibility` передаётся клиенту: игрок видит понятный индикатор, видна ли заметка всей партии (`ALL`), только ему и мастеру (`OWNER_AND_GM`), либо скрыта от владельца (`OTHERS_AND_GM` во вкладке «Партия»).
+
+#### Блокнот игрока (`PlayerNote`)
+* Отдельный список заметок (`title`, `content`), управляемый **только самим игроком** (создание, редактирование, удаление своих записей).
+* **Права доступа к блокноту:**
+  * **Владелец (`PLAYER`):** полный CRUD над своими `PlayerNote` (попытка изменить или удалить чужую заметку возвращает `404`/`403`).
+  * **Гейммастер (`GM`):** видит массив `playerNotes` в карточке персонажа **строго в режиме чтения** (`read-only`). Эндпоинты изменения/удаления `PlayerNote` мастеру недоступны.
+  * **Другие игроки (`GET /api/party`):** не имеют доступа к `playerNotes` сопартийцев.
+
+### 5.6. Квесты и ступенчатые шаги
+* Квест может быть общим (`isGlobal: true` — виден всем игрокам) или назначенным одному/нескольким персонажам (`QuestAssignment`, передаётся массивом `characterIds: string[]` при создании и обновлении квеста).
+* Квест содержит упорядоченный список шагов (`QuestStep`, сортировка по `sortOrder`).
+* Шаги с `isHidden: true` видны только ГМ и исключаются из ответов игрокам. Если у активного квеста нет шагов или все шаги скрыты, сам квест (заголовок, описание, статус) всё равно отображается назначенным игрокам с пустым списком шагов.
+* Статус квеста (`ACTIVE`, `COMPLETED`, `FAILED`) и статусы его шагов управляются **независимо**: смена статуса квеста не перезаписывает статусы шагов.
+
+### 5.7. Аватары
+* Загрузка через `multipart/form-data` (`POST /api/gm/characters/:id/avatar`).
+* Валидация: только изображения (`image/jpeg`, `image/png`, `image/webp`), размер до 5 МБ.
+* Обработка через `sharp`: ресайз до `256×256` (cover), конвертация в `WebP`, сохранение в директорию `UPLOAD_DIR` и раздача по `/uploads/<filename>.webp`. Старый файл при замене аватара или при удалении персонажа удаляется с диска.
+
+### 5.8. Real-time (SSE)
+* Эндпоинт `GET /api/events?token=...` держит открытое SSE-соединение и отправляет периодический keep-alive пинг (каждые 25–30 секунд).
+* Чтобы исключить утечку приватных данных (`GM_ONLY`, `OTHERS_AND_GM`, `isHidden`, `playerNotes`), сервер широковещательно отправляет **только лёгкие сигналы инвалидации** без полезной нагрузки:
+  * `{ "type": "CHARACTER_UPDATED", "characterId": "..." }` (включая мутации блокнота игрока, чтобы у ГМ обновлялся read-only блокнот)
+  * `{ "type": "QUESTS_UPDATED" }`
+* Клиент (Pinia) при получении сигнала повторно запрашивает актуальные данные через свой авторизованный `GET`-эндпоинт.
+* При вызове `regenerate-token` или `DELETE /api/gm/characters/:id` сервер отправляет сигнал отзыва/закрывает активные SSE-соединения отозванного токена.
+
+---
+
+## 6. Контракты API
+
+### Общие (`PLAYER` или `GM`)
+* `GET /api/health` — публичный healthcheck приложения и SQLite (`{ status: 'ok', db: 'ok' }`).
+* `GET /api/events?token=<token>` — SSE-поток событий инвалидации.
+
+### Игрок (`@Roles('PLAYER')`)
+* `GET /api/me` — полный лист текущего персонажа (характеристики, навыки, заклинания, эффекты, инвентарь, отфильтрованные мастерские заметки с полем `visibility`, личные `playerNotes`).
+* `POST /api/me/spend-stat` — тело `{ "stat": "strength" | "agility" | "magic" }`.
+* `POST /api/me/player-notes` — создание заметки в блокноте игрока (`{ "title": string, "content"?: string }`).
+* `PATCH /api/me/player-notes/:noteId` — редактирование своей заметки блокнота.
+* `DELETE /api/me/player-notes/:noteId` — удаление своей заметки блокнота.
+* `GET /api/party` — список остальных персонажей (исключая текущего): имя, аватар, уровень, статус-эффекты, отфильтрованные заметки `ALL` и `OTHERS_AND_GM` с полем `visibility` (без характеристик, навыков, заклинаний, инвентаря и блокнота игрока).
+* `GET /api/quests` — личные и глобальные квесты игрока (без скрытых шагов `isHidden: true`).
+
+### Гейммастер (`@Roles('GM')`)
+* `GET /api/gm/characters` — все персонажи со всеми связями, всеми мастерскими заметками и `playerNotes` (для чтения).
+* `POST /api/gm/characters` — создание персонажа.
+* `PATCH /api/gm/characters/:id` — редактирование имени, уровня, статов, `unspentStatPoints`.
+* `DELETE /api/gm/characters/:id` — удаление персонажа.
+* `POST /api/gm/characters/:id/level-up` — `+1 level`, `+1 unspentStatPoints`.
+* `POST /api/gm/characters/:id/regenerate-token` — перевыпуск `accessToken`.
+* `POST /api/gm/characters/:id/avatar` — загрузка аватара.
+* `POST /api/gm/characters/:id/skills`, `PATCH /api/gm/skills/:skillId`, `DELETE /api/gm/skills/:skillId`.
+* `POST /api/gm/characters/:id/spells`, `PATCH /api/gm/spells/:spellId`, `DELETE /api/gm/spells/:spellId`.
+* `POST /api/gm/characters/:id/effects`, `PATCH /api/gm/effects/:effectId`, `DELETE /api/gm/effects/:effectId`.
+* `POST /api/gm/characters/:id/inventory`, `PATCH /api/gm/inventory/:itemId`, `DELETE /api/gm/inventory/:itemId`.
+* `POST /api/gm/characters/:id/notes`, `PATCH /api/gm/notes/:noteId`, `PATCH /api/gm/notes/:noteId/visibility`, `DELETE /api/gm/notes/:noteId`.
+* `GET /api/gm/quests`, `POST /api/gm/quests`, `PATCH /api/gm/quests/:id`, `DELETE /api/gm/quests/:id` (в `POST`/`PATCH` поддерживается `characterIds: string[]`).
+* `POST /api/gm/quests/:id/steps`, `PATCH /api/gm/steps/:stepId`, `DELETE /api/gm/steps/:stepId`, `PATCH /api/gm/quests/:id/steps/reorder`.
+
+---
+
+## 7. Требования к Frontend (Vue 3)
+
+* **Адаптивность:** Mobile-first для интерфейса игрока (основной сценарий — смартфон за столом), удобный десктопный дашборд для ГМ.
+* **Маршруты и обработка доступа:**
+  * `/c/:token` — панель игрока (вкладки: *Персонаж*, *Партия*, *Квесты*).
+  * `/gm/:token` — панель мастера (вкладки: *Персонажи*, *Квесты*).
+  * При невалидном или отозванном токене (`401` / закрытие доступа) выводится понятный экран «Ссылка недействительна или доступ закрыт».
+* **Панель игрока:**
+  * Шапка: аватар, имя, уровень, бейджи статус-эффектов (с раскрытием описания и длительности по клику).
+  * Характеристики: Сила, Ловкость, Магия. При `unspentStatPoints > 0` — заметный баннер и кнопки `+` с модальным подтверждением выбора.
+  * Навыки (с соблюдением правила скрытия `0` и знаков `+`/`-`), Известные заклинания, Инвентарь.
+  * Заметки мастера о персонаже (с бейджем видимости: видна всем или только владельцу и ГМ).
+  * **Блокнот игрока:** список собственных заметок игрока с возможностью создавать, редактировать и удалять записи.
+  * Вкладка «Партия»: карточки сопартийцев с их аватарами, уровнями, эффектами и видимыми заметками (с индикацией уровня видимости).
+  * Вкладка «Квесты»: фильтры *Активные / Выполненные / Проваленные*, визуальные статусы открытых шагов.
+* **Панель мастера:**
+  * Дашборд персонажей: создание и удаление персонажей, быстрая кнопка `+1 уровень`, копирование ссылки игрока, перевыпуск токена, загрузка аватара.
+  * Детальное редактирование персонажа: статы (включая отрицательные значения), навыки (`-`/`+` с отображением `0`), создание/редактирование/удаление заклинаний, статус-эффектов, инвентаря и мастерских заметок с выбором видимости (`ALL`, `OWNER_AND_GM`, `OTHERS_AND_GM`, `GM_ONLY`).
+  * Просмотр **Блокнота игрока** внутри карточки персонажа в режиме `read-only` (без кнопок редактирования и удаления).
+  * Конструктор квестов: управление квестами, шагами, порядком (`reorder`), флагом `isHidden`, независимыми статусами и назначением («Всем» или чекбоксы персонажей).
+
+---
+
+## 8. Декомпозиция на атомарные задачи (Roadmap)
+
+Агент выполняет задачи строго по порядку, соблюдая цикл из раздела 2 (`plan -> code -> real DB/UI tests -> result`):
+
+1. **`TASK-01`: Инициализация монорепозитория и инфраструктуры БД.**
+   * Настройка `npm workspaces` (`backend/`, `frontend/`), корневых скриптов сборки/линтера/тестов, `.gitignore`, `.env.example`.
+   * Настройка `backend/` (NestJS 11, TypeScript `strict: true`, `PrismaService` с `WAL`, `foreign_keys = ON`, `busy_timeout = 5000`, `connection_limit = 1`, полная схема `prisma/schema.prisma` и первая миграция на чистой БД без сидов, `GET /api/health`).
+   * Настройка `frontend/` (Vue 3 + Vite с dev-прокси `/api` и `/uploads` + Pinia + Vue Router + Tailwind CSS v4 + Vitest).
+   * Инфраструктура интеграционных тестов бэкенда (`test-db.ts` на временном файле SQLite без моков) и тесты `TASK-01` (healthcheck, прагмы SQLite, каскадное удаление всех связанных сущностей).
+
+2. **`TASK-02`: Авторизация по токенам и базовый CRUD персонажей.**
+   * `TokenGuard` (`X-Access-Token`), `RolesGuard` (`@Roles('GM')`, `@Roles('PLAYER')`).
+   * CRUD персонажей для ГМ (`GET / POST / PATCH / DELETE /api/gm/characters`), перевыпуск токена (`POST /api/gm/characters/:id/regenerate-token`), валидация целочисленных полей (`@IsInt()`, включая `<= 0`).
+   * Эндпоинт `GET /api/me` для игрока (`403` для `GM`).
+   * Интеграционные тесты ролей, прав доступа (`200`/`400`/`401`/`403`/`404`) и отзыва старого токена.
+
+3. **`TASK-03`: Механика уровней и атомарного распределения характеристик.**
+   * `POST /api/gm/characters/:id/level-up` (`+1 level`, `+1 unspentStatPoints`).
+   * `POST /api/me/spend-stat` (атомарное списание очка при `unspentStatPoints > 0` и `+1` к выбранному стату).
+   * Интеграционные тесты, включая проверку конкурентных запросов (защита от race condition при параллельных вызовах).
+
+4. **`TASK-04`: Навыки, известные заклинания, статус-эффекты и инвентарь.**
+   * Мастерский CRUD для `Skill` (default `0`, поддержка отрицательных уровней), `Spell`, `StatusEffect` (`BUFF`/`DEBUFF`/`NEUTRAL`), `InventoryItem`.
+   * Включение всех коллекций в `GET /api/me` и `GET /api/gm/characters`.
+   * Интеграционные тесты CRUD, числовой валидации и каскадного удаления.
+
+5. **`TASK-05`: Заметки мастера (4 уровня видимости), Блокнот игрока и вкладка «Партия».**
+   * Мастерский CRUD для `CharacterNote` и смена `visibility` (`ALL`, `OWNER_AND_GM`, `OTHERS_AND_GM`, `GM_ONLY`).
+   * Эндпоинты игрока для личного блокнота (`POST / PATCH / DELETE /api/me/player-notes`), включение `playerNotes` в `GET /api/me` и в режиме чтения в `GET /api/gm/characters`.
+   * Эндпоинт `GET /api/party` (остальные персонажи без статов/навыков/заклинаний/инвентаря/блокнота, но со статус-эффектами и заметками `ALL` и `OTHERS_AND_GM` с полем `visibility`).
+   * Исчерпывающие интеграционные тесты матрицы видимости заметок для всех ролей и изоляции чужого блокнота игрока (включая запрет редактирования для ГМ и чужих игроков).
+
+6. **`TASK-06`: Квесты, ступенчатые шаги и назначения.**
+   * Мастерский CRUD квестов (`isGlobal`, назначение через `characterIds: string[]`), шагов (`sortOrder`, `isHidden`, независимые статусы) и `PATCH /api/gm/quests/:id/steps/reorder`.
+   * Эндпоинт игрока `GET /api/quests` (фильтрация скрытых шагов, отображение квестов с 0 открытых шагов).
+   * Интеграционные тесты назначений, пересортировки, скрытия `isHidden` и независимости статусов квеста и шагов.
+
+7. **`TASK-07`: Загрузка и обработка аватаров + Real-time SSE.**
+   * Загрузка аватаров через `sharp` (`256×256` WebP, лимит 5 МБ, очистка старого файла при замене и при удалении персонажа, раздача `/uploads`).
+   * `EventsModule` (`GET /api/events?token=...`, keep-alive пинг, рассылка `CHARACTER_UPDATED` и `QUESTS_UPDATED` при мутациях ГМ и блокнота игрока, принудительное закрытие SSE-соединений при `regenerate-token` и удалении персонажа).
+   * Интеграционные тесты загрузки/конвертации изображений и реального SSE-потока.
+
+8. **`TASK-08`: Frontend — Ядро (API, SSE, роутинг) и вкладка «Персонаж» игрока.**
+   * Роутинг (`/c/:token`, `/gm/:token`, экран недействительной/отозванной ссылки), HTTP-клиент, Pinia-сторы с подпиской на SSE и реакцией на отзыв токена.
+   * Mobile-first экран листа персонажа: шапка, аватар, раскрывающиеся статус-эффекты, характеристики + модалка траты очков, навыки (скрытие `0`, знаки `+`/`-`), заклинания, инвентарь, заметки ГМ с бейджами видимости и CRUD **Блокнота игрока**.
+   * Интеграционные тесты компонентов и сторов (Vitest + Vue Testing Library).
+
+9. **`TASK-09`: Frontend — Вкладки игрока «Партия» и «Квесты».**
+   * Вкладка «Партия»: карточки сопартийцев с эффектами и доступными заметками (с индикацией уровня видимости).
+   * Вкладка «Квесты»: фильтры по статусу (*Активные / Выполненные / Проваленные*), отображение шагов (включая квесты без открытых шагов), живое обновление по SSE.
+   * Тесты вкладок и сторов (Vitest).
+
+10. **`TASK-10`: Frontend — Панель ГМ: Управление партией и редактор персонажа.**
+    * Дашборд персонажей: создание/удаление персонажей, быстрый `+1 уровень`, копирование ссылки игрока, перевыпуск токена, загрузка аватара.
+    * Детальный редактор листа персонажа: ручная правка статов (включая отрицательные значения), навыки (`-`/`+` с показом `0`), создание/редактирование/удаление заклинаний, статус-эффектов, инвентаря, мастерских заметок с переключением 4 уровней видимости, а также **просмотр Блокнота игрока (`read-only`)**.
+    * Тесты панели ГМ (Vitest).
+
+11. **`TASK-11`: Frontend — Панель ГМ: Конструктор квестов.**
+    * Создание/редактирование/удаление квестов, переключение статусов, режим «Всем» (`isGlobal`) и назначение персонажам через чекбоксы.
+    * Управление шагами квеста: добавление, редактирование, независимые статусы, скрытие (`isHidden`) и изменение порядка (`reorder`).
+    * Тесты конструктора квестов (Vitest).
+
+12. **`TASK-12`: Production-сборка, Docker и сквозной E2E-тест.**
+    * Настройка раздачи собранного SPA (`frontend/dist`) и `/uploads` через `@nestjs/serve-static` с исключением `/api`.
+    * Единый multi-stage `Dockerfile` и `docker-compose.yml` с volume `/data`.
+    * Сквозной интеграционный/E2E-тест поднятого контейнера через `testcontainers`.
