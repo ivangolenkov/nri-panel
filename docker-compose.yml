@@ -1,8 +1,6 @@
 services:
   nri-panel:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: ghcr.io/ivangolenkov/nri-panel:${IMAGE_TAG:-latest}
     ports:
       - "${PORT:-3000}:3000"
     environment:

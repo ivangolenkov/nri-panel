@@ -27,3 +27,4 @@
 | **TASK-11** | [TASK-11.md](./TASK-11.md) | Frontend: Панель ГМ — Конструктор квестов и шагов | `TASK-10` |
 | **TASK-12** | [TASK-12.md](./TASK-12.md) | Production-раздача статики, multi-stage Docker и сквозной E2E-тест (`testcontainers`) | `TASK-09`, `TASK-11` |
 | **TASK-13** | [TASK-13.md](./TASK-13.md) | Круговое отображение характеристик (3 цветных сектора) и полное редактирование персонажа игроком | `TASK-08`, `TASK-10` |
+| **TASK-14** | [TASK-14.md](./TASK-14.md) | GitHub Actions CI/CD для публикации образа в GHCR и `docker-compose.yml` на готовом образе | `TASK-12` |

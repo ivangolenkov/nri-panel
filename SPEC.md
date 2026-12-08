@@ -12,7 +12,7 @@
 * **Обработка изображений:** `sharp` (ресайз аватаров до `256×256` WebP).
 * **Frontend:** **Vue 3** (`<script setup>`, Composition API, TypeScript), **Vite**, **Pinia**, **Vue Router**, **Tailwind CSS v4** (`@tailwindcss/vite`).
 * **Тестирование:** Jest + Supertest (интеграционные тесты бэкенда с реальной БД и поднятым приложением), Vitest + Vue Testing Library (интеграционные и компонентные тесты фронтенда), `testcontainers` (сквозной E2E-тест Docker-образа).
-* **Деплой:** единый multi-stage `Dockerfile`. Собранная статика фронтенда (`dist/`) и загруженные аватары раздаются самим NestJS через `@nestjs/serve-static` (с исключением префикса `/api`). Данные хранятся на примонтированном volume (`/data/db.sqlite` и `/data/uploads/`).
+* **Деплой и CI/CD:** единый multi-stage `Dockerfile`. Собранная статика фронтенда (`dist/`) и загруженные аватары раздаются самим NestJS (с исключением префиксов `/api` и `/uploads`). Данные хранятся на примонтированном volume (`/data/db.sqlite` и `/data/uploads/`). GitHub Actions (`.github/workflows/ci-cd.yml`) запускает CI-проверки, собирает multi-arch образ и публикует его в GHCR (`ghcr.io/ivangolenkov/nri-panel`). Основной `docker-compose.yml` запускает готовый образ из GHCR, а локальная сборка вынесена в `docker-compose.local.yml`.
 
 ---
 
@@ -412,3 +412,7 @@ model QuestAssignment {
     * Компонент `StatsWheel.vue` с кругом из 3 секторов (Сила — красный, Магия — синий, Ловкость — зелёный) на листе игрока и как компактное превью в редакторе ГМ.
     * Эндпоинты `/api/me/*` (`PATCH /api/me`, `POST /api/me/level-up`, `POST /api/me/avatar`, CRUD для `skills`, `spells`, `effects`, `inventory`) с проверкой владения и фильтрацией приватных данных.
     * Полное редактирование всех частей своего персонажа на листе игрока (кроме мастерских заметок, перевыпуска токена и удаления персонажа) и интеграционные/UI-тесты.
+
+14. **`TASK-14`: GitHub Actions CI/CD (GHCR) и `docker-compose.yml` на готовом образе.**
+    * Workflow `.github/workflows/ci-cd.yml`: прогон CI (`typecheck`, `lint`, `build`, backend/frontend тесты), сборка multi-arch Docker-образа (`linux/amd64,linux/arm64`) и публикация в `ghcr.io/<repo>` при `push` в `main` / тегах `v*.*.*` / `workflow_dispatch`.
+    * Разделение Docker Compose: `docker-compose.yml` использует готовый образ `ghcr.io/ivangolenkov/nri-panel:${IMAGE_TAG:-latest}`, а локальная сборка из `Dockerfile` перенесена в `docker-compose.local.yml`.
