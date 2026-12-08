@@ -416,3 +416,7 @@ model QuestAssignment {
 14. **`TASK-14`: GitHub Actions CI/CD (GHCR) и `docker-compose.yml` на готовом образе.**
     * Workflow `.github/workflows/ci-cd.yml`: прогон CI (`typecheck`, `lint`, `build`, backend/frontend тесты), сборка multi-arch Docker-образа (`linux/amd64,linux/arm64`) и публикация в `ghcr.io/<repo>` при `push` в `main` / тегах `v*.*.*` / `workflow_dispatch`.
     * Разделение Docker Compose: `docker-compose.yml` использует готовый образ `ghcr.io/ivangolenkov/nri-panel:${IMAGE_TAG:-latest}`, а локальная сборка из `Dockerfile` перенесена в `docker-compose.local.yml`.
+
+15. **`TASK-15`: Пользовательский `README.md` со скриншотами интерфейса и инструкциями запуска.**
+    * Снятие актуальных скриншотов интерфейса игрока и ГМ (`docs/screenshots/*.png`) на реальном запущенном приложении с временной БД.
+    * Оформление корневого `README.md`: описание проекта и возможностей, скриншоты интерфейса, инструкции запуска (GHCR `docker-compose.yml`, локальная Docker-сборка `docker-compose.local.yml`, dev-режим на Node.js 22 LTS), справочник переменных окружения и команд.
