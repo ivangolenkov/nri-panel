@@ -8,6 +8,42 @@ export type StatName = 'strength' | 'agility' | 'magic';
 
 export type UserRole = 'GM' | 'PLAYER';
 
+export type RollKind = 'DICE' | 'RANGE';
+
+export interface DiceRoll {
+  id: string;
+  rollerRole: UserRole;
+  characterId: string | null;
+  rollerName: string;
+  kind: RollKind;
+  formula: string;
+  results: number[];
+  modifier: number;
+  total: number;
+  isPrivate: boolean;
+  label: string;
+  createdAt: string;
+}
+
+export interface CreateDiceRollPayload {
+  kind: 'DICE';
+  sides: number;
+  count?: number;
+  modifier?: number;
+  isPrivate?: boolean;
+  label?: string;
+}
+
+export interface CreateRangeRollPayload {
+  kind: 'RANGE';
+  min: number;
+  max: number;
+  isPrivate?: boolean;
+  label?: string;
+}
+
+export type CreateRollPayload = CreateDiceRollPayload | CreateRangeRollPayload;
+
 export interface Skill {
   id: string;
   characterId: string;
@@ -128,6 +164,7 @@ export type SseEvent =
   | { type: 'CONNECTED'; role: UserRole }
   | { type: 'CHARACTER_UPDATED'; characterId: string }
   | { type: 'QUESTS_UPDATED' }
+  | { type: 'ROLLS_UPDATED' }
   | { type: 'ACCESS_REVOKED' };
 
 export interface SpendStatPayload {

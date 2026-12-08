@@ -11,6 +11,7 @@ import PartyTab from '../components/player/PartyTab.vue';
 import PlayerNotebookSection from '../components/player/PlayerNotebookSection.vue';
 import QuestsTab from '../components/player/QuestsTab.vue';
 import SpendStatModal from '../components/player/SpendStatModal.vue';
+import DiceRollerDrawer from '../components/shared/DiceRollerDrawer.vue';
 import { usePlayerStore } from '../stores/player';
 import type { StatName } from '../types/api';
 import { STAT_LABELS } from '../utils/formatters';
@@ -235,6 +236,11 @@ function retryLoad(): void {
         :loading="playerStore.spendingStat"
         @confirm="confirmSpendStat"
         @cancel="closeSpendModal"
+      />
+
+      <DiceRollerDrawer
+        :token="routeToken"
+        role="PLAYER"
       />
     </template>
   </div>

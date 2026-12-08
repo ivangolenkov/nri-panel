@@ -6,6 +6,7 @@ import {
   gmApi,
 } from '../services/api';
 import { connectSse, type SseConnection } from '../services/sse';
+import { useRollsStore } from './rolls';
 import type {
   CharacterNote,
   CreateCharacterNotePayload,
@@ -148,6 +149,7 @@ export const useGmStore = defineStore('gm', () => {
     uploadingAvatar.value = false;
     error.value = null;
     disconnectEvents();
+    useRollsStore().reset();
   }
 
   function sortQuestSteps(steps: GmQuestStep[]): GmQuestStep[] {
@@ -245,6 +247,11 @@ export const useGmStore = defineStore('gm', () => {
 
     if (event.type === 'QUESTS_UPDATED') {
       void loadQuests(undefined, { silent: true });
+      return;
+    }
+
+    if (event.type === 'ROLLS_UPDATED') {
+      useRollsStore().handleSseRollsUpdated(token.value);
     }
   }
 
@@ -397,6 +404,7 @@ export const useGmStore = defineStore('gm', () => {
     const currentSession = sessionVersion;
 
     disconnectEvents();
+    useRollsStore().reset();
     token.value = nextToken;
     characters.value = [];
     selectedCharacterId.value = null;

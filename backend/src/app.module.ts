@@ -10,6 +10,7 @@ import { HealthModule } from './health/health.module';
 import { NotesModule } from './notes/notes.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { QuestsModule } from './quests/quests.module';
+import { RollsModule } from './rolls/rolls.module';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { QuestsModule } from './quests/quests.module';
     CharacterItemsModule,
     NotesModule,
     QuestsModule,
+    RollsModule,
   ],
   providers: [
     {

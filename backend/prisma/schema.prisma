@@ -26,6 +26,11 @@ enum QuestStatus {
   FAILED
 }
 
+enum RollKind {
+  DICE
+  RANGE
+}
+
 model Character {
   id                String            @id @default(cuid())
   name              String
@@ -46,6 +51,7 @@ model Character {
   notes             CharacterNote[]
   playerNotes       PlayerNote[]
   questAssignments  QuestAssignment[]
+  diceRolls         DiceRoll[]
 }
 
 model Skill {
@@ -134,4 +140,23 @@ model QuestAssignment {
   character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
 
   @@id([questId, characterId])
+}
+
+model DiceRoll {
+  id          String     @id @default(cuid())
+  rollerRole  String
+  characterId String?
+  character   Character? @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  rollerName  String
+  kind        RollKind
+  formula     String
+  resultsJson String
+  modifier    Int        @default(0)
+  total       Int
+  isPrivate   Boolean    @default(false)
+  label       String     @default("")
+  createdAt   DateTime   @default(now())
+
+  @@index([createdAt])
+  @@index([characterId])
 }

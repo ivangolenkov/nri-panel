@@ -7,9 +7,11 @@ import type {
   CreatePlayerNotePayload,
   CreateQuestPayload,
   CreateQuestStepPayload,
+  CreateRollPayload,
   CreateSkillPayload,
   CreateSpellPayload,
   CreateStatusEffectPayload,
+  DiceRoll,
   GmCharacter,
   GmQuest,
   InventoryItem,
@@ -358,6 +360,27 @@ export const playerApi = {
         method: 'DELETE',
       },
     );
+  },
+};
+
+export const rollsApi = {
+  getRolls(token: string): Promise<DiceRoll[]> {
+    return apiRequest<DiceRoll[]>('/api/rolls', { token, method: 'GET' });
+  },
+
+  createRoll(token: string, payload: CreateRollPayload): Promise<DiceRoll> {
+    return apiRequest<DiceRoll>('/api/rolls', {
+      token,
+      method: 'POST',
+      body: payload,
+    });
+  },
+
+  clearRolls(token: string): Promise<void> {
+    return apiRequest<void>('/api/rolls', {
+      token,
+      method: 'DELETE',
+    });
   },
 };
 

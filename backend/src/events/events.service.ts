@@ -104,6 +104,39 @@ export class EventsService implements OnModuleDestroy {
   }
 
   /**
+   * Sends a ROLLS_UPDATED invalidation signal only to clients permitted to see the roll.
+   * - Public roll / clear: all connected clients.
+   * - Private GM roll: GM clients only.
+   * - Private player roll: GM clients and the rolling character's clients.
+   */
+  emitRollsUpdated(scope?: {
+    isPrivate?: boolean;
+    rollerRole?: UserRole;
+    characterId?: string | null;
+  }): void {
+    const payload: SseEventPayload = { type: 'ROLLS_UPDATED' };
+    if (!scope?.isPrivate) {
+      this.broadcast(payload);
+      return;
+    }
+
+    for (const client of Array.from(this.clients.values())) {
+      if (client.subject.closed) {
+        continue;
+      }
+      const isGm = client.role === 'GM';
+      const isOwner =
+        scope.rollerRole === 'PLAYER' &&
+        Boolean(scope.characterId) &&
+        client.characterId === scope.characterId;
+
+      if (isGm || isOwner) {
+        client.subject.next({ data: payload });
+      }
+    }
+  }
+
+  /**
    * Sends ACCESS_REVOKED and closes active SSE streams matching the revoked character token.
    */
   revokeTokenAccess(token: string): void {

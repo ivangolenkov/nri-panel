@@ -31,7 +31,7 @@ describe('TASK-01: Monorepo & DB infrastructure (e2e)', () => {
     expect(response.body).toEqual({ status: 'ok', db: 'ok' });
   });
 
-  it('2. Freshly migrated database has all 10 tables created and 0 records', async () => {
+  it('2. Freshly migrated database has all 11 tables created and 0 records', async () => {
     const tables = await prisma.$queryRawUnsafe<Array<{ name: string }>>(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != '_prisma_migrations' ORDER BY name;",
     );
@@ -40,6 +40,7 @@ describe('TASK-01: Monorepo & DB infrastructure (e2e)', () => {
     expect(tableNames).toEqual([
       'Character',
       'CharacterNote',
+      'DiceRoll',
       'InventoryItem',
       'PlayerNote',
       'Quest',
@@ -61,9 +62,10 @@ describe('TASK-01: Monorepo & DB infrastructure (e2e)', () => {
       prisma.quest.count(),
       prisma.questStep.count(),
       prisma.questAssignment.count(),
+      prisma.diceRoll.count(),
     ]);
 
-    expect(counts).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(counts).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
   });
 
   it('3. SQLite PRAGMAs (journal_mode=wal, foreign_keys=1, busy_timeout=5000) are active', async () => {

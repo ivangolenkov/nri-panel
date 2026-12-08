@@ -6,6 +6,7 @@ import {
   playerApi,
 } from '../services/api';
 import { connectSse, type SseConnection } from '../services/sse';
+import { useRollsStore } from './rolls';
 import type {
   Character,
   CreateInventoryItemPayload,
@@ -72,6 +73,7 @@ export const usePlayerStore = defineStore('player', () => {
     uploadingAvatar.value = false;
     error.value = null;
     disconnectEvents();
+    useRollsStore().reset();
   }
 
   function isAuthError(err: unknown): boolean {
@@ -108,6 +110,11 @@ export const usePlayerStore = defineStore('player', () => {
 
     if (event.type === 'QUESTS_UPDATED') {
       void loadQuests({ silent: true });
+      return;
+    }
+
+    if (event.type === 'ROLLS_UPDATED') {
+      useRollsStore().handleSseRollsUpdated(token.value);
     }
   }
 
@@ -268,6 +275,7 @@ export const usePlayerStore = defineStore('player', () => {
     const currentSession = sessionVersion;
 
     disconnectEvents();
+    useRollsStore().reset();
     token.value = nextToken;
     character.value = null;
     party.value = [];

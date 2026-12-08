@@ -3,6 +3,7 @@ import { computed, onUnmounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import GmCharactersTab from '../components/gm/GmCharactersTab.vue';
 import GmQuestsTab from '../components/gm/GmQuestsTab.vue';
+import DiceRollerDrawer from '../components/shared/DiceRollerDrawer.vue';
 import { useGmStore } from '../stores/gm';
 import AccessDeniedView from './AccessDeniedView.vue';
 
@@ -151,6 +152,11 @@ function retryLoad(): void {
       <GmCharactersTab v-if="activeTab === 'characters'" />
 
       <GmQuestsTab v-else />
+
+      <DiceRollerDrawer
+        :token="routeToken"
+        role="GM"
+      />
     </template>
   </div>
 </template>
