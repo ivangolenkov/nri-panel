@@ -207,6 +207,24 @@ export class CharactersService {
     }
   }
 
+  async updateForPlayer(characterId: string, dto: UpdateCharacterDto) {
+    await this.update(characterId, dto);
+    return this.findMe(characterId);
+  }
+
+  async levelUpForPlayer(characterId: string) {
+    await this.levelUp(characterId);
+    return this.findMe(characterId);
+  }
+
+  async uploadAvatarForPlayer(
+    characterId: string,
+    file: Express.Multer.File | undefined,
+  ) {
+    await this.uploadAvatar(characterId, file);
+    return this.findMe(characterId);
+  }
+
   async spendStat(characterId: string, stat: StatName) {
     const result = await this.prisma.character.updateMany({
       where: {

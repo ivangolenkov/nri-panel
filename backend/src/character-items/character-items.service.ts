@@ -40,7 +40,21 @@ export class CharacterItemsService {
     return created;
   }
 
-  async updateSkill(skillId: string, dto: UpdateSkillDto) {
+  async updateSkill(
+    skillId: string,
+    dto: UpdateSkillDto,
+    ownerCharacterId?: string,
+  ) {
+    if (ownerCharacterId !== undefined) {
+      const existing = await this.prisma.skill.findUnique({
+        where: { id: skillId },
+        select: { id: true, characterId: true },
+      });
+      if (!existing || existing.characterId !== ownerCharacterId) {
+        throw new NotFoundException(`Skill "${skillId}" not found`);
+      }
+    }
+
     const updated = await this.executeOrNotFound(
       `Skill "${skillId}" not found`,
       () =>
@@ -59,7 +73,18 @@ export class CharacterItemsService {
     return updated;
   }
 
-  async deleteSkill(skillId: string): Promise<void> {
+  async deleteSkill(skillId: string, ownerCharacterId?: string): Promise<void> {
+    if (ownerCharacterId !== undefined) {
+      const deleted = await this.prisma.skill.deleteMany({
+        where: { id: skillId, characterId: ownerCharacterId },
+      });
+      if (deleted.count === 0) {
+        throw new NotFoundException(`Skill "${skillId}" not found`);
+      }
+      this.eventsService.emitCharacterUpdated(ownerCharacterId);
+      return;
+    }
+
     const deleted = await this.executeOrNotFound(
       `Skill "${skillId}" not found`,
       () => this.prisma.skill.delete({ where: { id: skillId } }),
@@ -86,7 +111,21 @@ export class CharacterItemsService {
     return created;
   }
 
-  async updateSpell(spellId: string, dto: UpdateSpellDto) {
+  async updateSpell(
+    spellId: string,
+    dto: UpdateSpellDto,
+    ownerCharacterId?: string,
+  ) {
+    if (ownerCharacterId !== undefined) {
+      const existing = await this.prisma.spell.findUnique({
+        where: { id: spellId },
+        select: { id: true, characterId: true },
+      });
+      if (!existing || existing.characterId !== ownerCharacterId) {
+        throw new NotFoundException(`Spell "${spellId}" not found`);
+      }
+    }
+
     const updated = await this.executeOrNotFound(
       `Spell "${spellId}" not found`,
       () =>
@@ -104,7 +143,18 @@ export class CharacterItemsService {
     return updated;
   }
 
-  async deleteSpell(spellId: string): Promise<void> {
+  async deleteSpell(spellId: string, ownerCharacterId?: string): Promise<void> {
+    if (ownerCharacterId !== undefined) {
+      const deleted = await this.prisma.spell.deleteMany({
+        where: { id: spellId, characterId: ownerCharacterId },
+      });
+      if (deleted.count === 0) {
+        throw new NotFoundException(`Spell "${spellId}" not found`);
+      }
+      this.eventsService.emitCharacterUpdated(ownerCharacterId);
+      return;
+    }
+
     const deleted = await this.executeOrNotFound(
       `Spell "${spellId}" not found`,
       () => this.prisma.spell.delete({ where: { id: spellId } }),
@@ -133,7 +183,21 @@ export class CharacterItemsService {
     return created;
   }
 
-  async updateStatusEffect(effectId: string, dto: UpdateStatusEffectDto) {
+  async updateStatusEffect(
+    effectId: string,
+    dto: UpdateStatusEffectDto,
+    ownerCharacterId?: string,
+  ) {
+    if (ownerCharacterId !== undefined) {
+      const existing = await this.prisma.statusEffect.findUnique({
+        where: { id: effectId },
+        select: { id: true, characterId: true },
+      });
+      if (!existing || existing.characterId !== ownerCharacterId) {
+        throw new NotFoundException(`StatusEffect "${effectId}" not found`);
+      }
+    }
+
     const updated = await this.executeOrNotFound(
       `StatusEffect "${effectId}" not found`,
       () =>
@@ -153,7 +217,21 @@ export class CharacterItemsService {
     return updated;
   }
 
-  async deleteStatusEffect(effectId: string): Promise<void> {
+  async deleteStatusEffect(
+    effectId: string,
+    ownerCharacterId?: string,
+  ): Promise<void> {
+    if (ownerCharacterId !== undefined) {
+      const deleted = await this.prisma.statusEffect.deleteMany({
+        where: { id: effectId, characterId: ownerCharacterId },
+      });
+      if (deleted.count === 0) {
+        throw new NotFoundException(`StatusEffect "${effectId}" not found`);
+      }
+      this.eventsService.emitCharacterUpdated(ownerCharacterId);
+      return;
+    }
+
     const deleted = await this.executeOrNotFound(
       `StatusEffect "${effectId}" not found`,
       () => this.prisma.statusEffect.delete({ where: { id: effectId } }),
@@ -181,7 +259,21 @@ export class CharacterItemsService {
     return created;
   }
 
-  async updateInventoryItem(itemId: string, dto: UpdateInventoryItemDto) {
+  async updateInventoryItem(
+    itemId: string,
+    dto: UpdateInventoryItemDto,
+    ownerCharacterId?: string,
+  ) {
+    if (ownerCharacterId !== undefined) {
+      const existing = await this.prisma.inventoryItem.findUnique({
+        where: { id: itemId },
+        select: { id: true, characterId: true },
+      });
+      if (!existing || existing.characterId !== ownerCharacterId) {
+        throw new NotFoundException(`InventoryItem "${itemId}" not found`);
+      }
+    }
+
     const updated = await this.executeOrNotFound(
       `InventoryItem "${itemId}" not found`,
       () =>
@@ -200,7 +292,21 @@ export class CharacterItemsService {
     return updated;
   }
 
-  async deleteInventoryItem(itemId: string): Promise<void> {
+  async deleteInventoryItem(
+    itemId: string,
+    ownerCharacterId?: string,
+  ): Promise<void> {
+    if (ownerCharacterId !== undefined) {
+      const deleted = await this.prisma.inventoryItem.deleteMany({
+        where: { id: itemId, characterId: ownerCharacterId },
+      });
+      if (deleted.count === 0) {
+        throw new NotFoundException(`InventoryItem "${itemId}" not found`);
+      }
+      this.eventsService.emitCharacterUpdated(ownerCharacterId);
+      return;
+    }
+
     const deleted = await this.executeOrNotFound(
       `InventoryItem "${itemId}" not found`,
       () => this.prisma.inventoryItem.delete({ where: { id: itemId } }),

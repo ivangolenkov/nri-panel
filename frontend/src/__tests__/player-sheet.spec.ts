@@ -221,7 +221,9 @@ describe('Player sheet & frontend core (TASK-08)', () => {
       expect(screen.getByText('Атлетика -1')).toBeTruthy();
 
       expect(screen.queryByText('Позволяет прятаться в тени.')).toBeNull();
-      await fireEvent.click(screen.getByRole('button', { name: /Скрытность/i }));
+      await fireEvent.click(
+        screen.getByRole('button', { name: /Скрытность.*Подробнее/i }),
+      );
       expect(screen.getByText('Позволяет прятаться в тени.')).toBeTruthy();
 
       expect(screen.getByText('Искра')).toBeTruthy();

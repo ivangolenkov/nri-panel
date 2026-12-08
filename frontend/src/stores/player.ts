@@ -8,13 +8,26 @@ import {
 import { connectSse, type SseConnection } from '../services/sse';
 import type {
   Character,
+  CreateInventoryItemPayload,
   CreatePlayerNotePayload,
+  CreateSkillPayload,
+  CreateSpellPayload,
+  CreateStatusEffectPayload,
+  InventoryItem,
   PartyMember,
   PlayerNote,
   PlayerQuest,
+  Skill,
+  Spell,
   SseEvent,
   StatName,
+  StatusEffect,
+  UpdateCharacterPayload,
+  UpdateInventoryItemPayload,
   UpdatePlayerNotePayload,
+  UpdateSkillPayload,
+  UpdateSpellPayload,
+  UpdateStatusEffectPayload,
 } from '../types/api';
 
 export const usePlayerStore = defineStore('player', () => {
@@ -28,6 +41,8 @@ export const usePlayerStore = defineStore('player', () => {
   const refreshing = ref(false);
   const spendingStat = ref(false);
   const noteSubmitting = ref(false);
+  const mutating = ref(false);
+  const uploadingAvatar = ref(false);
   const accessDenied = ref(false);
   const error = ref<string | null>(null);
   const sseConnected = ref(false);
@@ -53,6 +68,8 @@ export const usePlayerStore = defineStore('player', () => {
     partyLoading.value = false;
     questsLoading.value = false;
     refreshing.value = false;
+    mutating.value = false;
+    uploadingAvatar.value = false;
     error.value = null;
     disconnectEvents();
   }
@@ -417,6 +434,317 @@ export const usePlayerStore = defineStore('player', () => {
     }
   }
 
+  async function runCharacterMutation<T>(
+    fallbackError: string,
+    action: (activeToken: string) => Promise<T>,
+    onSuccess: (result: T) => void,
+  ): Promise<T | null> {
+    const activeToken = token.value;
+    if (!activeToken || !character.value || mutating.value) {
+      return null;
+    }
+
+    mutating.value = true;
+    error.value = null;
+
+    try {
+      const result = await action(activeToken);
+      if (character.value && token.value === activeToken) {
+        onSuccess(result);
+      }
+      return result;
+    } catch (err: unknown) {
+      if (isAuthError(err)) {
+        handleAccessDenied();
+      } else {
+        error.value = toErrorMessage(err, fallbackError);
+      }
+      return null;
+    } finally {
+      mutating.value = false;
+    }
+  }
+
+  async function updateCharacter(
+    payload: UpdateCharacterPayload,
+  ): Promise<Character | null> {
+    return runCharacterMutation(
+      'Не удалось сохранить параметры персонажа',
+      (activeToken) => playerApi.updateMe(activeToken, payload),
+      (updated) => {
+        character.value = updated;
+      },
+    );
+  }
+
+  async function levelUp(): Promise<Character | null> {
+    return runCharacterMutation(
+      'Не удалось повысить уровень персонажа',
+      (activeToken) => playerApi.levelUp(activeToken),
+      (updated) => {
+        character.value = updated;
+      },
+    );
+  }
+
+  async function uploadAvatar(file: File): Promise<Character | null> {
+    const activeToken = token.value;
+    if (!activeToken || !character.value || uploadingAvatar.value) {
+      return null;
+    }
+
+    uploadingAvatar.value = true;
+    error.value = null;
+
+    try {
+      const updated = await playerApi.uploadAvatar(activeToken, file);
+      if (token.value === activeToken) {
+        character.value = updated;
+      }
+      return updated;
+    } catch (err: unknown) {
+      if (isAuthError(err)) {
+        handleAccessDenied();
+      } else {
+        error.value = toErrorMessage(err, 'Не удалось загрузить аватар');
+      }
+      return null;
+    } finally {
+      uploadingAvatar.value = false;
+    }
+  }
+
+  async function createSkill(
+    payload: CreateSkillPayload,
+  ): Promise<Skill | null> {
+    return runCharacterMutation(
+      'Не удалось создать навык',
+      (activeToken) => playerApi.createSkill(activeToken, payload),
+      (created) => {
+        if (!character.value) return;
+        const exists = character.value.skills.some((s) => s.id === created.id);
+        if (!exists) {
+          character.value = {
+            ...character.value,
+            skills: [...character.value.skills, created],
+          };
+        }
+      },
+    );
+  }
+
+  async function updateSkill(
+    skillId: string,
+    payload: UpdateSkillPayload,
+  ): Promise<Skill | null> {
+    return runCharacterMutation(
+      'Не удалось обновить навык',
+      (activeToken) => playerApi.updateSkill(activeToken, skillId, payload),
+      (updated) => {
+        if (!character.value) return;
+        character.value = {
+          ...character.value,
+          skills: character.value.skills.map((s) =>
+            s.id === skillId ? updated : s,
+          ),
+        };
+      },
+    );
+  }
+
+  async function deleteSkill(skillId: string): Promise<boolean> {
+    const result = await runCharacterMutation(
+      'Не удалось удалить навык',
+      async (activeToken) => {
+        await playerApi.deleteSkill(activeToken, skillId);
+        return true;
+      },
+      () => {
+        if (!character.value) return;
+        character.value = {
+          ...character.value,
+          skills: character.value.skills.filter((s) => s.id !== skillId),
+        };
+      },
+    );
+    return result === true;
+  }
+
+  async function createSpell(
+    payload: CreateSpellPayload,
+  ): Promise<Spell | null> {
+    return runCharacterMutation(
+      'Не удалось создать заклинание',
+      (activeToken) => playerApi.createSpell(activeToken, payload),
+      (created) => {
+        if (!character.value) return;
+        const exists = character.value.spells.some((s) => s.id === created.id);
+        if (!exists) {
+          character.value = {
+            ...character.value,
+            spells: [...character.value.spells, created],
+          };
+        }
+      },
+    );
+  }
+
+  async function updateSpell(
+    spellId: string,
+    payload: UpdateSpellPayload,
+  ): Promise<Spell | null> {
+    return runCharacterMutation(
+      'Не удалось обновить заклинание',
+      (activeToken) => playerApi.updateSpell(activeToken, spellId, payload),
+      (updated) => {
+        if (!character.value) return;
+        character.value = {
+          ...character.value,
+          spells: character.value.spells.map((s) =>
+            s.id === spellId ? updated : s,
+          ),
+        };
+      },
+    );
+  }
+
+  async function deleteSpell(spellId: string): Promise<boolean> {
+    const result = await runCharacterMutation(
+      'Не удалось удалить заклинание',
+      async (activeToken) => {
+        await playerApi.deleteSpell(activeToken, spellId);
+        return true;
+      },
+      () => {
+        if (!character.value) return;
+        character.value = {
+          ...character.value,
+          spells: character.value.spells.filter((s) => s.id !== spellId),
+        };
+      },
+    );
+    return result === true;
+  }
+
+  async function createEffect(
+    payload: CreateStatusEffectPayload,
+  ): Promise<StatusEffect | null> {
+    return runCharacterMutation(
+      'Не удалось создать статус-эффект',
+      (activeToken) => playerApi.createEffect(activeToken, payload),
+      (created) => {
+        if (!character.value) return;
+        const exists = character.value.statusEffects.some(
+          (e) => e.id === created.id,
+        );
+        if (!exists) {
+          character.value = {
+            ...character.value,
+            statusEffects: [...character.value.statusEffects, created],
+          };
+        }
+      },
+    );
+  }
+
+  async function updateEffect(
+    effectId: string,
+    payload: UpdateStatusEffectPayload,
+  ): Promise<StatusEffect | null> {
+    return runCharacterMutation(
+      'Не удалось обновить статус-эффект',
+      (activeToken) => playerApi.updateEffect(activeToken, effectId, payload),
+      (updated) => {
+        if (!character.value) return;
+        character.value = {
+          ...character.value,
+          statusEffects: character.value.statusEffects.map((e) =>
+            e.id === effectId ? updated : e,
+          ),
+        };
+      },
+    );
+  }
+
+  async function deleteEffect(effectId: string): Promise<boolean> {
+    const result = await runCharacterMutation(
+      'Не удалось удалить статус-эффект',
+      async (activeToken) => {
+        await playerApi.deleteEffect(activeToken, effectId);
+        return true;
+      },
+      () => {
+        if (!character.value) return;
+        character.value = {
+          ...character.value,
+          statusEffects: character.value.statusEffects.filter(
+            (e) => e.id !== effectId,
+          ),
+        };
+      },
+    );
+    return result === true;
+  }
+
+  async function createInventoryItem(
+    payload: CreateInventoryItemPayload,
+  ): Promise<InventoryItem | null> {
+    return runCharacterMutation(
+      'Не удалось добавить предмет',
+      (activeToken) => playerApi.createInventoryItem(activeToken, payload),
+      (created) => {
+        if (!character.value) return;
+        const exists = character.value.inventory.some(
+          (i) => i.id === created.id,
+        );
+        if (!exists) {
+          character.value = {
+            ...character.value,
+            inventory: [...character.value.inventory, created],
+          };
+        }
+      },
+    );
+  }
+
+  async function updateInventoryItem(
+    itemId: string,
+    payload: UpdateInventoryItemPayload,
+  ): Promise<InventoryItem | null> {
+    return runCharacterMutation(
+      'Не удалось обновить предмет',
+      (activeToken) =>
+        playerApi.updateInventoryItem(activeToken, itemId, payload),
+      (updated) => {
+        if (!character.value) return;
+        character.value = {
+          ...character.value,
+          inventory: character.value.inventory.map((i) =>
+            i.id === itemId ? updated : i,
+          ),
+        };
+      },
+    );
+  }
+
+  async function deleteInventoryItem(itemId: string): Promise<boolean> {
+    const result = await runCharacterMutation(
+      'Не удалось удалить предмет',
+      async (activeToken) => {
+        await playerApi.deleteInventoryItem(activeToken, itemId);
+        return true;
+      },
+      () => {
+        if (!character.value) return;
+        character.value = {
+          ...character.value,
+          inventory: character.value.inventory.filter((i) => i.id !== itemId),
+        };
+      },
+    );
+    return result === true;
+  }
+
   function clearError(): void {
     error.value = null;
   }
@@ -434,6 +762,8 @@ export const usePlayerStore = defineStore('player', () => {
     refreshing.value = false;
     spendingStat.value = false;
     noteSubmitting.value = false;
+    mutating.value = false;
+    uploadingAvatar.value = false;
     accessDenied.value = false;
     error.value = null;
   }
@@ -449,6 +779,8 @@ export const usePlayerStore = defineStore('player', () => {
     refreshing,
     spendingStat,
     noteSubmitting,
+    mutating,
+    uploadingAvatar,
     accessDenied,
     error,
     sseConnected,
@@ -459,6 +791,21 @@ export const usePlayerStore = defineStore('player', () => {
     connectEvents,
     disconnectEvents,
     spendStat,
+    updateCharacter,
+    levelUp,
+    uploadAvatar,
+    createSkill,
+    updateSkill,
+    deleteSkill,
+    createSpell,
+    updateSpell,
+    deleteSpell,
+    createEffect,
+    updateEffect,
+    deleteEffect,
+    createInventoryItem,
+    updateInventoryItem,
+    deleteInventoryItem,
     createPlayerNote,
     updatePlayerNote,
     deletePlayerNote,

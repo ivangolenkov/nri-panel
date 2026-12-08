@@ -162,19 +162,48 @@ function retryLoad(): void {
         v-if="activeTab === 'character'"
         class="space-y-4"
       >
-        <CharacterHeader :character="playerStore.character" />
+        <CharacterHeader
+          :character="playerStore.character"
+          :mutating="playerStore.mutating"
+          :uploading-avatar="playerStore.uploadingAvatar"
+          :create-effect="playerStore.createEffect"
+          :update-effect="playerStore.updateEffect"
+          :delete-effect="playerStore.deleteEffect"
+          @level-up="playerStore.levelUp()"
+          @upload-avatar="(file) => playerStore.uploadAvatar(file)"
+        />
 
         <CharacterStatsSection
           :character="playerStore.character"
           :spending="playerStore.spendingStat"
+          :mutating="playerStore.mutating"
+          :save-character="playerStore.updateCharacter"
           @select-stat="openSpendModal"
         />
 
-        <CharacterSkillsSection :skills="playerStore.character.skills" />
+        <CharacterSkillsSection
+          :skills="playerStore.character.skills"
+          :mutating="playerStore.mutating"
+          :create-skill="playerStore.createSkill"
+          :update-skill="playerStore.updateSkill"
+          :delete-skill="playerStore.deleteSkill"
+        />
 
-        <CharacterSpellsSection :spells="playerStore.character.spells" />
+        <CharacterSpellsSection
+          :spells="playerStore.character.spells"
+          :mutating="playerStore.mutating"
+          :create-spell="playerStore.createSpell"
+          :update-spell="playerStore.updateSpell"
+          :delete-spell="playerStore.deleteSpell"
+        />
 
-        <CharacterInventorySection :items="playerStore.character.inventory" />
+        <CharacterInventorySection
+          :items="playerStore.character.inventory"
+          :mutating="playerStore.mutating"
+          :create-item="playerStore.createInventoryItem"
+          :update-item="playerStore.updateInventoryItem"
+          :delete-item="playerStore.deleteInventoryItem"
+        />
 
         <CharacterGmNotesSection :notes="playerStore.character.notes" />
 

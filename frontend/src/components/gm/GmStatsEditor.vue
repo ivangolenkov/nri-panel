@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { GmCharacter, UpdateCharacterPayload } from '../../types/api';
 import { parseIntegerInput } from '../../utils/formatters';
+import StatsWheel from '../shared/StatsWheel.vue';
 
 const props = defineProps<{
   character: GmCharacter;
@@ -20,6 +21,16 @@ const magicInput = ref<string | number>('1');
 const unspentInput = ref<string | number>('0');
 const validationError = ref<string | null>(null);
 const savedHint = ref(false);
+
+const previewStrength = computed(
+  () => parseIntegerInput(strengthInput.value) ?? props.character.strength,
+);
+const previewMagic = computed(
+  () => parseIntegerInput(magicInput.value) ?? props.character.magic,
+);
+const previewAgility = computed(
+  () => parseIntegerInput(agilityInput.value) ?? props.character.agility,
+);
 
 function syncFromCharacter(char: GmCharacter): void {
   nameInput.value = char.name;
@@ -123,128 +134,139 @@ async function submitStats(): Promise<void> {
       </span>
     </div>
 
-    <form
-      class="mt-3 space-y-4"
-      @submit.prevent="submitStats"
-    >
-      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <div class="sm:col-span-2 lg:col-span-1">
-          <label
-            for="gm-char-name"
-            class="block text-xs font-medium text-slate-300"
-          >
-            Имя персонажа
-          </label>
-          <input
-            id="gm-char-name"
-            v-model="nameInput"
-            type="text"
-            required
-            class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-amber-400 focus:outline-none"
-          >
-        </div>
-
-        <div>
-          <label
-            for="gm-char-level"
-            class="block text-xs font-medium text-slate-300"
-          >
-            Уровень
-          </label>
-          <input
-            id="gm-char-level"
-            v-model="levelInput"
-            type="number"
-            step="1"
-            class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-amber-400 focus:outline-none"
-          >
-        </div>
-
-        <div>
-          <label
-            for="gm-char-unspent"
-            class="block text-xs font-medium text-slate-300"
-          >
-            Свободные очки
-          </label>
-          <input
-            id="gm-char-unspent"
-            v-model="unspentInput"
-            type="number"
-            step="1"
-            class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-amber-400 focus:outline-none"
-          >
-        </div>
-
-        <div>
-          <label
-            for="gm-char-strength"
-            class="block text-xs font-medium text-slate-300"
-          >
-            Сила
-          </label>
-          <input
-            id="gm-char-strength"
-            v-model="strengthInput"
-            type="number"
-            step="1"
-            class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-amber-400 focus:outline-none"
-          >
-        </div>
-
-        <div>
-          <label
-            for="gm-char-agility"
-            class="block text-xs font-medium text-slate-300"
-          >
-            Ловкость
-          </label>
-          <input
-            id="gm-char-agility"
-            v-model="agilityInput"
-            type="number"
-            step="1"
-            class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-amber-400 focus:outline-none"
-          >
-        </div>
-
-        <div>
-          <label
-            for="gm-char-magic"
-            class="block text-xs font-medium text-slate-300"
-          >
-            Магия
-          </label>
-          <input
-            id="gm-char-magic"
-            v-model="magicInput"
-            type="number"
-            step="1"
-            class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-amber-400 focus:outline-none"
-          >
-        </div>
+    <div class="mt-3 grid grid-cols-1 items-center gap-5 xl:grid-cols-[224px_minmax(0,1fr)]">
+      <div class="flex justify-center">
+        <StatsWheel
+          :strength="previewStrength"
+          :magic="previewMagic"
+          :agility="previewAgility"
+          compact
+        />
       </div>
 
-      <p
-        v-if="validationError"
-        class="text-xs text-rose-300"
-        role="alert"
+      <form
+        class="space-y-4"
+        @submit.prevent="submitStats"
       >
-        {{ validationError }}
-      </p>
+        <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <div class="sm:col-span-2 lg:col-span-1">
+            <label
+              for="gm-char-name"
+              class="block text-xs font-medium text-slate-300"
+            >
+              Имя персонажа
+            </label>
+            <input
+              id="gm-char-name"
+              v-model="nameInput"
+              type="text"
+              required
+              class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-amber-400 focus:outline-none"
+            >
+          </div>
 
-      <div class="flex flex-wrap items-center justify-between gap-2">
-        <span class="text-xs text-slate-500">
-          Допускаются любые целые числа, включая 0 и отрицательные значения.
-        </span>
-        <button
-          type="submit"
-          :disabled="mutating"
-          class="min-h-10 rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-50"
+          <div>
+            <label
+              for="gm-char-level"
+              class="block text-xs font-medium text-slate-300"
+            >
+              Уровень
+            </label>
+            <input
+              id="gm-char-level"
+              v-model="levelInput"
+              type="number"
+              step="1"
+              class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-amber-400 focus:outline-none"
+            >
+          </div>
+
+          <div>
+            <label
+              for="gm-char-unspent"
+              class="block text-xs font-medium text-slate-300"
+            >
+              Свободные очки
+            </label>
+            <input
+              id="gm-char-unspent"
+              v-model="unspentInput"
+              type="number"
+              step="1"
+              class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-amber-400 focus:outline-none"
+            >
+          </div>
+
+          <div>
+            <label
+              for="gm-char-strength"
+              class="block text-xs font-medium text-red-300"
+            >
+              Сила
+            </label>
+            <input
+              id="gm-char-strength"
+              v-model="strengthInput"
+              type="number"
+              step="1"
+              class="mt-1 w-full rounded-lg border border-red-500/40 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-red-400 focus:outline-none"
+            >
+          </div>
+
+          <div>
+            <label
+              for="gm-char-agility"
+              class="block text-xs font-medium text-green-300"
+            >
+              Ловкость
+            </label>
+            <input
+              id="gm-char-agility"
+              v-model="agilityInput"
+              type="number"
+              step="1"
+              class="mt-1 w-full rounded-lg border border-green-500/40 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-green-400 focus:outline-none"
+            >
+          </div>
+
+          <div>
+            <label
+              for="gm-char-magic"
+              class="block text-xs font-medium text-blue-300"
+            >
+              Магия
+            </label>
+            <input
+              id="gm-char-magic"
+              v-model="magicInput"
+              type="number"
+              step="1"
+              class="mt-1 w-full rounded-lg border border-blue-500/40 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-blue-400 focus:outline-none"
+            >
+          </div>
+        </div>
+
+        <p
+          v-if="validationError"
+          class="text-xs text-rose-300"
+          role="alert"
         >
-          Сохранить параметры
-        </button>
-      </div>
-    </form>
+          {{ validationError }}
+        </p>
+
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs text-slate-500">
+            Допускаются любые целые числа, включая 0 и отрицательные значения.
+          </span>
+          <button
+            type="submit"
+            :disabled="mutating"
+            class="min-h-10 rounded-xl bg-amber-500 px-4 py-2 text-xs font-semibold text-slate-950 transition hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Сохранить параметры
+          </button>
+        </div>
+      </form>
+    </div>
   </section>
 </template>

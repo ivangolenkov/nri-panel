@@ -172,6 +172,158 @@ export const playerApi = {
     });
   },
 
+  updateMe(token: string, payload: UpdateCharacterPayload): Promise<Character> {
+    return apiRequest<Character>('/api/me', {
+      token,
+      method: 'PATCH',
+      body: payload,
+    });
+  },
+
+  levelUp(token: string): Promise<Character> {
+    return apiRequest<Character>('/api/me/level-up', {
+      token,
+      method: 'POST',
+    });
+  },
+
+  uploadAvatar(token: string, file: File): Promise<Character> {
+    const formData = new FormData();
+    formData.append('file', file);
+
+    return apiRequest<Character>('/api/me/avatar', {
+      token,
+      method: 'POST',
+      body: formData,
+    });
+  },
+
+  createSkill(token: string, payload: CreateSkillPayload): Promise<Skill> {
+    return apiRequest<Skill>('/api/me/skills', {
+      token,
+      method: 'POST',
+      body: payload,
+    });
+  },
+
+  updateSkill(
+    token: string,
+    skillId: string,
+    payload: UpdateSkillPayload,
+  ): Promise<Skill> {
+    return apiRequest<Skill>(`/api/me/skills/${encodeURIComponent(skillId)}`, {
+      token,
+      method: 'PATCH',
+      body: payload,
+    });
+  },
+
+  deleteSkill(token: string, skillId: string): Promise<void> {
+    return apiRequest<void>(`/api/me/skills/${encodeURIComponent(skillId)}`, {
+      token,
+      method: 'DELETE',
+    });
+  },
+
+  createSpell(token: string, payload: CreateSpellPayload): Promise<Spell> {
+    return apiRequest<Spell>('/api/me/spells', {
+      token,
+      method: 'POST',
+      body: payload,
+    });
+  },
+
+  updateSpell(
+    token: string,
+    spellId: string,
+    payload: UpdateSpellPayload,
+  ): Promise<Spell> {
+    return apiRequest<Spell>(`/api/me/spells/${encodeURIComponent(spellId)}`, {
+      token,
+      method: 'PATCH',
+      body: payload,
+    });
+  },
+
+  deleteSpell(token: string, spellId: string): Promise<void> {
+    return apiRequest<void>(`/api/me/spells/${encodeURIComponent(spellId)}`, {
+      token,
+      method: 'DELETE',
+    });
+  },
+
+  createEffect(
+    token: string,
+    payload: CreateStatusEffectPayload,
+  ): Promise<StatusEffect> {
+    return apiRequest<StatusEffect>('/api/me/effects', {
+      token,
+      method: 'POST',
+      body: payload,
+    });
+  },
+
+  updateEffect(
+    token: string,
+    effectId: string,
+    payload: UpdateStatusEffectPayload,
+  ): Promise<StatusEffect> {
+    return apiRequest<StatusEffect>(
+      `/api/me/effects/${encodeURIComponent(effectId)}`,
+      {
+        token,
+        method: 'PATCH',
+        body: payload,
+      },
+    );
+  },
+
+  deleteEffect(token: string, effectId: string): Promise<void> {
+    return apiRequest<void>(
+      `/api/me/effects/${encodeURIComponent(effectId)}`,
+      {
+        token,
+        method: 'DELETE',
+      },
+    );
+  },
+
+  createInventoryItem(
+    token: string,
+    payload: CreateInventoryItemPayload,
+  ): Promise<InventoryItem> {
+    return apiRequest<InventoryItem>('/api/me/inventory', {
+      token,
+      method: 'POST',
+      body: payload,
+    });
+  },
+
+  updateInventoryItem(
+    token: string,
+    itemId: string,
+    payload: UpdateInventoryItemPayload,
+  ): Promise<InventoryItem> {
+    return apiRequest<InventoryItem>(
+      `/api/me/inventory/${encodeURIComponent(itemId)}`,
+      {
+        token,
+        method: 'PATCH',
+        body: payload,
+      },
+    );
+  },
+
+  deleteInventoryItem(token: string, itemId: string): Promise<void> {
+    return apiRequest<void>(
+      `/api/me/inventory/${encodeURIComponent(itemId)}`,
+      {
+        token,
+        method: 'DELETE',
+      },
+    );
+  },
+
   createPlayerNote(
     token: string,
     payload: CreatePlayerNotePayload,
