@@ -1,0 +1,36 @@
+import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { AuthModule } from './auth/auth.module';
+import { RolesGuard } from './auth/roles.guard';
+import { TokenGuard } from './auth/token.guard';
+import { CharactersModule } from './characters/characters.module';
+import { CharacterItemsModule } from './character-items/character-items.module';
+import { EventsModule } from './events/events.module';
+import { HealthModule } from './health/health.module';
+import { NotesModule } from './notes/notes.module';
+import { PrismaModule } from './prisma/prisma.module';
+import { QuestsModule } from './quests/quests.module';
+
+@Module({
+  imports: [
+    PrismaModule,
+    AuthModule,
+    EventsModule,
+    HealthModule,
+    CharactersModule,
+    CharacterItemsModule,
+    NotesModule,
+    QuestsModule,
+  ],
+  providers: [
+    {
+      provide: APP_GUARD,
+      useClass: TokenGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: RolesGuard,
+    },
+  ],
+})
+export class AppModule {}

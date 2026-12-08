@@ -1,0 +1,261 @@
+export type Visibility = 'ALL' | 'OWNER_AND_GM' | 'OTHERS_AND_GM' | 'GM_ONLY';
+
+export type EffectKind = 'BUFF' | 'DEBUFF' | 'NEUTRAL';
+
+export type QuestStatus = 'ACTIVE' | 'COMPLETED' | 'FAILED';
+
+export type StatName = 'strength' | 'agility' | 'magic';
+
+export type UserRole = 'GM' | 'PLAYER';
+
+export interface Skill {
+  id: string;
+  characterId: string;
+  name: string;
+  description: string;
+  level: number;
+}
+
+export interface Spell {
+  id: string;
+  characterId: string;
+  name: string;
+  description: string;
+}
+
+export interface StatusEffect {
+  id: string;
+  characterId: string;
+  name: string;
+  description: string;
+  kind: EffectKind;
+  duration: string | null;
+}
+
+export interface InventoryItem {
+  id: string;
+  characterId: string;
+  name: string;
+  quantity: number;
+  description: string;
+}
+
+export interface CharacterNote {
+  id: string;
+  characterId: string;
+  title: string;
+  content: string;
+  visibility: Visibility;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PlayerNote {
+  id: string;
+  characterId: string;
+  title: string;
+  content: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface Character {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  accessToken?: string;
+  level: number;
+  strength: number;
+  agility: number;
+  magic: number;
+  unspentStatPoints: number;
+  createdAt: string;
+  updatedAt: string;
+  skills: Skill[];
+  spells: Spell[];
+  statusEffects: StatusEffect[];
+  inventory: InventoryItem[];
+  notes: CharacterNote[];
+  playerNotes: PlayerNote[];
+}
+
+export interface GmCharacter extends Character {
+  accessToken: string;
+}
+
+export interface PartyMember {
+  id: string;
+  name: string;
+  avatarUrl: string | null;
+  level: number;
+  statusEffects: StatusEffect[];
+  notes: CharacterNote[];
+}
+
+export interface QuestStep {
+  id: string;
+  questId: string;
+  sortOrder: number;
+  title: string;
+  status: QuestStatus;
+  isHidden?: boolean;
+}
+
+export interface GmQuestStep extends QuestStep {
+  isHidden: boolean;
+}
+
+export interface Quest {
+  id: string;
+  title: string;
+  description: string;
+  status: QuestStatus;
+  isGlobal: boolean;
+  createdAt: string;
+  updatedAt: string;
+  steps: QuestStep[];
+  characterIds?: string[];
+}
+
+export interface GmQuest extends Quest {
+  steps: GmQuestStep[];
+  characterIds: string[];
+}
+
+export type PlayerQuest = Quest;
+
+export type SseEvent =
+  | { type: 'CONNECTED'; role: UserRole }
+  | { type: 'CHARACTER_UPDATED'; characterId: string }
+  | { type: 'QUESTS_UPDATED' }
+  | { type: 'ACCESS_REVOKED' };
+
+export interface SpendStatPayload {
+  stat: StatName;
+}
+
+export interface CreatePlayerNotePayload {
+  title: string;
+  content?: string;
+}
+
+export interface UpdatePlayerNotePayload {
+  title?: string;
+  content?: string;
+}
+
+export interface CreateCharacterPayload {
+  name: string;
+  level?: number;
+  strength?: number;
+  agility?: number;
+  magic?: number;
+  unspentStatPoints?: number;
+}
+
+export interface UpdateCharacterPayload {
+  name?: string;
+  level?: number;
+  strength?: number;
+  agility?: number;
+  magic?: number;
+  unspentStatPoints?: number;
+}
+
+export interface CreateSkillPayload {
+  name: string;
+  description?: string;
+  level?: number;
+}
+
+export interface UpdateSkillPayload {
+  name?: string;
+  description?: string;
+  level?: number;
+}
+
+export interface CreateSpellPayload {
+  name: string;
+  description?: string;
+}
+
+export interface UpdateSpellPayload {
+  name?: string;
+  description?: string;
+}
+
+export interface CreateStatusEffectPayload {
+  name: string;
+  description?: string;
+  kind?: EffectKind;
+  duration?: string | null;
+}
+
+export interface UpdateStatusEffectPayload {
+  name?: string;
+  description?: string;
+  kind?: EffectKind;
+  duration?: string | null;
+}
+
+export interface CreateInventoryItemPayload {
+  name: string;
+  quantity?: number;
+  description?: string;
+}
+
+export interface UpdateInventoryItemPayload {
+  name?: string;
+  quantity?: number;
+  description?: string;
+}
+
+export interface CreateCharacterNotePayload {
+  title: string;
+  content?: string;
+  visibility?: Visibility;
+}
+
+export interface UpdateCharacterNotePayload {
+  title?: string;
+  content?: string;
+  visibility?: Visibility;
+}
+
+export interface UpdateNoteVisibilityPayload {
+  visibility: Visibility;
+}
+
+export interface CreateQuestPayload {
+  title: string;
+  description?: string;
+  status?: QuestStatus;
+  isGlobal?: boolean;
+  characterIds?: string[];
+}
+
+export interface UpdateQuestPayload {
+  title?: string;
+  description?: string;
+  status?: QuestStatus;
+  isGlobal?: boolean;
+  characterIds?: string[];
+}
+
+export interface CreateQuestStepPayload {
+  title: string;
+  status?: QuestStatus;
+  isHidden?: boolean;
+  sortOrder?: number;
+}
+
+export interface UpdateQuestStepPayload {
+  title?: string;
+  status?: QuestStatus;
+  isHidden?: boolean;
+  sortOrder?: number;
+}
+
+export interface ReorderQuestStepsPayload {
+  stepIds: string[];
+}

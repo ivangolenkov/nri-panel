@@ -1,0 +1,137 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+enum Visibility {
+  ALL
+  OWNER_AND_GM
+  OTHERS_AND_GM
+  GM_ONLY
+}
+
+enum EffectKind {
+  BUFF
+  DEBUFF
+  NEUTRAL
+}
+
+enum QuestStatus {
+  ACTIVE
+  COMPLETED
+  FAILED
+}
+
+model Character {
+  id                String            @id @default(cuid())
+  name              String
+  avatarUrl         String?
+  accessToken       String            @unique @default(cuid())
+  level             Int               @default(1)
+  strength          Int               @default(1)
+  agility           Int               @default(1)
+  magic             Int               @default(1)
+  unspentStatPoints Int               @default(0)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+
+  skills            Skill[]
+  spells            Spell[]
+  statusEffects     StatusEffect[]
+  inventory         InventoryItem[]
+  notes             CharacterNote[]
+  playerNotes       PlayerNote[]
+  questAssignments  QuestAssignment[]
+}
+
+model Skill {
+  id          String    @id @default(cuid())
+  characterId String
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  name        String
+  description String    @default("")
+  level       Int       @default(0)
+}
+
+model Spell {
+  id          String    @id @default(cuid())
+  characterId String
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  name        String
+  description String    @default("")
+}
+
+model StatusEffect {
+  id          String     @id @default(cuid())
+  characterId String
+  character   Character  @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  name        String
+  description String     @default("")
+  kind        EffectKind @default(NEUTRAL)
+  duration    String?
+}
+
+model InventoryItem {
+  id          String    @id @default(cuid())
+  characterId String
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  name        String
+  quantity    Int       @default(1)
+  description String    @default("")
+}
+
+model CharacterNote {
+  id          String     @id @default(cuid())
+  characterId String
+  character   Character  @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  title       String
+  content     String     @default("")
+  visibility  Visibility @default(GM_ONLY)
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+}
+
+model PlayerNote {
+  id          String    @id @default(cuid())
+  characterId String
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+  title       String
+  content     String    @default("")
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Quest {
+  id          String            @id @default(cuid())
+  title       String
+  description String            @default("")
+  status      QuestStatus       @default(ACTIVE)
+  isGlobal    Boolean           @default(false)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  steps       QuestStep[]
+  assignments QuestAssignment[]
+}
+
+model QuestStep {
+  id        String      @id @default(cuid())
+  questId   String
+  quest     Quest       @relation(fields: [questId], references: [id], onDelete: Cascade)
+  sortOrder Int         @default(0)
+  title     String
+  status    QuestStatus @default(ACTIVE)
+  isHidden  Boolean     @default(false)
+}
+
+model QuestAssignment {
+  questId     String
+  characterId String
+  quest       Quest     @relation(fields: [questId], references: [id], onDelete: Cascade)
+  character   Character @relation(fields: [characterId], references: [id], onDelete: Cascade)
+
+  @@id([questId, characterId])
+}
