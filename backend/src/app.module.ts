@@ -11,6 +11,7 @@ import { NotesModule } from './notes/notes.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { QuestsModule } from './quests/quests.module';
 import { RollsModule } from './rolls/rolls.module';
+import { SessionModule } from './session/session.module';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { RollsModule } from './rolls/rolls.module';
     NotesModule,
     QuestsModule,
     RollsModule,
+    SessionModule,
   ],
   providers: [
     {

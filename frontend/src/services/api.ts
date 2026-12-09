@@ -19,6 +19,8 @@ import type {
   PlayerNote,
   PlayerQuest,
   ReorderQuestStepsPayload,
+  RestoreSessionResult,
+  SessionSnapshot,
   Skill,
   Spell,
   StatName,
@@ -776,5 +778,23 @@ export const gmApi = {
         body,
       },
     );
+  },
+
+  exportSession(token: string): Promise<SessionSnapshot> {
+    return apiRequest<SessionSnapshot>('/api/gm/session/export', {
+      token,
+      method: 'GET',
+    });
+  },
+
+  importSession(
+    token: string,
+    snapshot: SessionSnapshot,
+  ): Promise<RestoreSessionResult> {
+    return apiRequest<RestoreSessionResult>('/api/gm/session/import', {
+      token,
+      method: 'POST',
+      body: snapshot,
+    });
   },
 };

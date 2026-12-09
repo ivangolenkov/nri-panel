@@ -137,6 +137,31 @@ export class EventsService implements OnModuleDestroy {
   }
 
   /**
+   * Broadcasts a lightweight SESSION_RESTORED invalidation signal without private payload.
+   */
+  emitSessionRestored(): void {
+    this.broadcast({
+      type: 'SESSION_RESTORED',
+    });
+  }
+
+  /**
+   * Sends ACCESS_REVOKED and closes active PLAYER SSE streams whose token is missing
+   * or maps to a different characterId after a full session restore.
+   */
+  reconcilePlayerSessions(validTokenToCharacterId: Map<string, string>): void {
+    for (const client of Array.from(this.clients.values())) {
+      if (client.role !== 'PLAYER') {
+        continue;
+      }
+      const expectedCharacterId = validTokenToCharacterId.get(client.token);
+      if (!expectedCharacterId || expectedCharacterId !== client.characterId) {
+        this.closeClient(client.id, true);
+      }
+    }
+  }
+
+  /**
    * Sends ACCESS_REVOKED and closes active SSE streams matching the revoked character token.
    */
   revokeTokenAccess(token: string): void {

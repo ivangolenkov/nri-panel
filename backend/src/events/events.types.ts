@@ -3,4 +3,5 @@ export type SseEventPayload =
   | { type: 'CHARACTER_UPDATED'; characterId: string }
   | { type: 'QUESTS_UPDATED' }
   | { type: 'ROLLS_UPDATED' }
+  | { type: 'SESSION_RESTORED' }
   | { type: 'ACCESS_REVOKED' };

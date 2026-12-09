@@ -282,7 +282,7 @@ model QuestAssignment {
 
 ### Общие (`PLAYER` или `GM`)
 * `GET /api/health` — публичный healthcheck приложения и SQLite (`{ status: 'ok', db: 'ok' }`).
-* `GET /api/events?token=<token>` — SSE-поток событий инвалидации (`CHARACTER_UPDATED`, `QUESTS_UPDATED`, `ROLLS_UPDATED`, `ACCESS_REVOKED`).
+* `GET /api/events?token=<token>` — SSE-поток событий инвалидации (`CHARACTER_UPDATED`, `QUESTS_UPDATED`, `ROLLS_UPDATED`, `SESSION_RESTORED`, `ACCESS_REVOKED`).
 * `GET /api/rolls` — история видимых пользователю бросков дайсов и случайных чисел (до 100 последних; ГМ видит все, игрок — открытые + свои закрытые).
 * `POST /api/rolls` — выполнить бросок дайсов (`kind: 'DICE'`, `sides: 2..1000`, `count?: 1..100`, `modifier?: -10000..10000`) или сгенерировать случайное число (`kind: 'RANGE'`, `min`, `max`, `min <= max`), с флагом `isPrivate` и опциональным комментарием `label`. Генерация выполняется на сервере через `crypto.randomInt`.
 * `DELETE /api/rolls` — очистка истории бросков (строго `@Roles('GM')`).
@@ -318,6 +318,8 @@ model QuestAssignment {
 * `POST /api/gm/characters/:id/notes`, `PATCH /api/gm/notes/:noteId`, `PATCH /api/gm/notes/:noteId/visibility`, `DELETE /api/gm/notes/:noteId`.
 * `GET /api/gm/quests`, `POST /api/gm/quests`, `PATCH /api/gm/quests/:id`, `DELETE /api/gm/quests/:id` (в `POST`/`PATCH` поддерживается `characterIds: string[]`).
 * `POST /api/gm/quests/:id/steps`, `PATCH /api/gm/steps/:stepId`, `DELETE /api/gm/steps/:stepId`, `PATCH /api/gm/quests/:id/steps/reorder`.
+* `GET /api/gm/session/export` — экспорт полной игровой сессии в версионированный JSON (`version: 1`): персонажи (с токенами доступа, всеми коллекциями, заметками, блокнотами и встроенными WebP-аватарами в `avatarDataUrl`), квесты с шагами/назначениями и история бросков (`Cache-Control: no-store`).
+* `POST /api/gm/session/import` — атомарное восстановление сессии из JSON-снимка (`version: 1`) с полной валидацией, перекодировкой встроенных аватаров через `sharp`, очисткой старых аватаров, отзывом SSE-доступа у отсутствующих/изменённых токенов игроков и рассылкой `SESSION_RESTORED`.
 
 ---
 
@@ -341,6 +343,7 @@ model QuestAssignment {
   * Детальное редактирование персонажа: статы (с компактным live-превью круга `StatsWheel`, включая отрицательные значения), навыки (`-`/`+` с отображением `0`), создание/редактирование/удаление заклинаний, статус-эффектов, инвентаря и мастерских заметок с выбором видимости (`ALL`, `OWNER_AND_GM`, `OTHERS_AND_GM`, `GM_ONLY`).
   * Просмотр **Блокнота игрока** внутри карточки персонажа в режиме `read-only` (без кнопок редактирования и удаления).
   * Конструктор квестов: управление квестами, шагами, порядком (`reorder`), флагом `isHidden`, независимыми статусами и назначением («Всем» или чекбоксы персонажей).
+  * Экспорт и восстановление сессии в JSON: кнопки «Экспорт JSON» (скачивание полного снимка кампании) и «Восстановить» (модальное окно выбора `.json`-файла, предпросмотра содержимого и подтверждения полной замены сессии).
 
 ---
 
@@ -427,3 +430,7 @@ model QuestAssignment {
 16. **`TASK-16`: Броски дайсов (D&D) и генератор случайных чисел (в открытую и в закрытую).**
     * Модель `DiceRoll` + миграция Prisma, серверная генерация через `crypto.randomInt`, `GET/POST/DELETE /api/rolls` с матрицей видимости и таргетированным SSE `ROLLS_UPDATED`.
     * Плавающая кнопка и выдвижная панель `DiceRollerDrawer.vue` для игрока и ГМ (пресеты `d4`–`d100`, произвольные грани, количество, модификатор, диапазон `[min..max]`, открытый/закрытый режим, живая история) + интеграционные и UI-тесты.
+
+17. **`TASK-17`: Экспорт и восстановление сессии в JSON для гейммастера.**
+    * Эндпоинты `GET /api/gm/session/export` и `POST /api/gm/session/import` (`@Roles('GM')`, JSON-лимит `15mb`): полный версионированный снимок `version: 1` (персонажи со всеми коллекциями и встроенными `avatarDataUrl`, квесты с шагами/назначениями, история бросков), строгая валидация и атомарная замена в транзакции Prisma.
+    * Согласование активных SSE-потоков (`ACCESS_REVOKED` для отсутствующих/изменённых токенов игроков) и широковещательный сигнал `SESSION_RESTORED`, кнопки «Экспорт JSON» и модальное окно `GmSessionRestoreModal.vue` с предпросмотром + интеграционные и UI-тесты.

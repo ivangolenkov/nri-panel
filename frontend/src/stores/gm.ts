@@ -21,6 +21,8 @@ import type {
   GmQuest,
   GmQuestStep,
   InventoryItem,
+  RestoreSessionResult,
+  SessionSnapshot,
   Skill,
   Spell,
   SseEvent,
@@ -57,6 +59,8 @@ export const useGmStore = defineStore('gm', () => {
   const questsRefreshing = ref(false);
   const mutating = ref(false);
   const uploadingAvatar = ref(false);
+  const exportingSession = ref(false);
+  const importingSession = ref(false);
   const accessDenied = ref(false);
   const error = ref<string | null>(null);
   const sseConnected = ref(false);
@@ -147,6 +151,8 @@ export const useGmStore = defineStore('gm', () => {
     questsRefreshing.value = false;
     mutating.value = false;
     uploadingAvatar.value = false;
+    exportingSession.value = false;
+    importingSession.value = false;
     error.value = null;
     disconnectEvents();
     useRollsStore().reset();
@@ -251,6 +257,15 @@ export const useGmStore = defineStore('gm', () => {
     }
 
     if (event.type === 'ROLLS_UPDATED') {
+      useRollsStore().handleSseRollsUpdated(token.value);
+      return;
+    }
+
+    if (event.type === 'SESSION_RESTORED') {
+      void loadCharacters(undefined, { silent: true });
+      if (questsInitialized.value) {
+        void loadQuests(undefined, { silent: true });
+      }
       useRollsStore().handleSseRollsUpdated(token.value);
     }
   }
@@ -1047,6 +1062,107 @@ export const useGmStore = defineStore('gm', () => {
     return reordered;
   }
 
+  async function exportSession(): Promise<SessionSnapshot | null> {
+    const activeToken = token.value;
+    if (!activeToken || activeToken.trim().length === 0) {
+      handleAccessDenied();
+      return null;
+    }
+
+    const requestSession = sessionVersion;
+    exportingSession.value = true;
+    error.value = null;
+
+    try {
+      const snapshot = await gmApi.exportSession(activeToken);
+      if (
+        requestSession !== sessionVersion ||
+        token.value !== activeToken
+      ) {
+        return null;
+      }
+      return snapshot;
+    } catch (err: unknown) {
+      if (
+        requestSession !== sessionVersion ||
+        token.value !== activeToken
+      ) {
+        return null;
+      }
+
+      if (isAuthError(err)) {
+        handleAccessDenied();
+      } else {
+        error.value = toErrorMessage(
+          err,
+          'Не удалось экспортировать сессию в JSON',
+        );
+      }
+      return null;
+    } finally {
+      if (requestSession === sessionVersion) {
+        exportingSession.value = false;
+      }
+    }
+  }
+
+  async function importSession(
+    snapshot: SessionSnapshot,
+  ): Promise<{ result: RestoreSessionResult | null; errorMessage: string | null }> {
+    const activeToken = token.value;
+    if (!activeToken || activeToken.trim().length === 0) {
+      handleAccessDenied();
+      return { result: null, errorMessage: 'Доступ не авторизован' };
+    }
+
+    const requestSession = sessionVersion;
+    importingSession.value = true;
+    error.value = null;
+
+    try {
+      const result = await gmApi.importSession(activeToken, snapshot);
+      if (
+        requestSession !== sessionVersion ||
+        token.value !== activeToken
+      ) {
+        return { result: null, errorMessage: null };
+      }
+
+      await loadCharacters(activeToken, { silent: true });
+      if (questsInitialized.value) {
+        await loadQuests(activeToken, { silent: true });
+      }
+      const rollsStore = useRollsStore();
+      if (rollsStore.loaded || rollsStore.drawerOpen) {
+        await rollsStore.loadRolls(activeToken, { silent: true });
+      }
+
+      return { result, errorMessage: null };
+    } catch (err: unknown) {
+      if (
+        requestSession !== sessionVersion ||
+        token.value !== activeToken
+      ) {
+        return { result: null, errorMessage: null };
+      }
+
+      if (isAuthError(err)) {
+        handleAccessDenied();
+        return { result: null, errorMessage: 'Доступ не авторизован' };
+      }
+
+      const message = toErrorMessage(
+        err,
+        'Не удалось восстановить сессию из JSON',
+      );
+      return { result: null, errorMessage: message };
+    } finally {
+      if (requestSession === sessionVersion) {
+        importingSession.value = false;
+      }
+    }
+  }
+
   function clearError(): void {
     error.value = null;
   }
@@ -1067,6 +1183,8 @@ export const useGmStore = defineStore('gm', () => {
     questsRefreshing.value = false;
     mutating.value = false;
     uploadingAvatar.value = false;
+    exportingSession.value = false;
+    importingSession.value = false;
     accessDenied.value = false;
     error.value = null;
   }
@@ -1087,6 +1205,8 @@ export const useGmStore = defineStore('gm', () => {
     questsRefreshing,
     mutating,
     uploadingAvatar,
+    exportingSession,
+    importingSession,
     accessDenied,
     error,
     sseConnected,
@@ -1126,6 +1246,8 @@ export const useGmStore = defineStore('gm', () => {
     updateQuestStep,
     deleteQuestStep,
     reorderQuestSteps,
+    exportSession,
+    importSession,
     clearError,
     reset,
   };

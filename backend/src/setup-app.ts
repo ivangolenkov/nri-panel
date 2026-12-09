@@ -41,6 +41,8 @@ function isReservedPrefix(requestPath: string): boolean {
 }
 
 export function setupApp(app: INestApplication): INestApplication {
+  app.use(express.json({ limit: '15mb' }));
+
   const uploadDir = resolveUploadDir();
   fs.mkdirSync(uploadDir, { recursive: true });
   app.use('/uploads', express.static(uploadDir));

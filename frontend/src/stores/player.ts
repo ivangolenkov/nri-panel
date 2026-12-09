@@ -115,6 +115,14 @@ export const usePlayerStore = defineStore('player', () => {
 
     if (event.type === 'ROLLS_UPDATED') {
       useRollsStore().handleSseRollsUpdated(token.value);
+      return;
+    }
+
+    if (event.type === 'SESSION_RESTORED') {
+      void loadMe(undefined, { silent: true });
+      void loadParty({ silent: true });
+      void loadQuests({ silent: true });
+      useRollsStore().handleSseRollsUpdated(token.value);
     }
   }
 

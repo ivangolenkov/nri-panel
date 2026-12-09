@@ -165,7 +165,112 @@ export type SseEvent =
   | { type: 'CHARACTER_UPDATED'; characterId: string }
   | { type: 'QUESTS_UPDATED' }
   | { type: 'ROLLS_UPDATED' }
+  | { type: 'SESSION_RESTORED' }
   | { type: 'ACCESS_REVOKED' };
+
+export interface SessionSnapshotCharacter {
+  id: string;
+  name: string;
+  accessToken: string;
+  level: number;
+  strength: number;
+  agility: number;
+  magic: number;
+  unspentStatPoints: number;
+  avatarDataUrl?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+  skills: Array<{
+    id: string;
+    name: string;
+    description?: string;
+    level: number;
+  }>;
+  spells: Array<{
+    id: string;
+    name: string;
+    description?: string;
+  }>;
+  statusEffects: Array<{
+    id: string;
+    name: string;
+    description?: string;
+    kind: EffectKind;
+    duration?: string | null;
+  }>;
+  inventory: Array<{
+    id: string;
+    name: string;
+    quantity: number;
+    description?: string;
+  }>;
+  notes: Array<{
+    id: string;
+    title: string;
+    content?: string;
+    visibility: Visibility;
+    createdAt?: string;
+    updatedAt?: string;
+  }>;
+  playerNotes: Array<{
+    id: string;
+    title: string;
+    content?: string;
+    createdAt?: string;
+    updatedAt?: string;
+  }>;
+}
+
+export interface SessionSnapshotQuest {
+  id: string;
+  title: string;
+  description?: string;
+  status: QuestStatus;
+  isGlobal: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+  characterIds?: string[];
+  steps: Array<{
+    id: string;
+    sortOrder: number;
+    title: string;
+    status: QuestStatus;
+    isHidden: boolean;
+  }>;
+}
+
+export interface SessionSnapshotDiceRoll {
+  id: string;
+  rollerRole: UserRole;
+  characterId?: string | null;
+  rollerName: string;
+  kind: RollKind;
+  formula: string;
+  results: number[];
+  modifier: number;
+  total: number;
+  isPrivate: boolean;
+  label?: string;
+  createdAt?: string;
+}
+
+export interface SessionSnapshot {
+  version: 1;
+  exportedAt?: string;
+  characters: SessionSnapshotCharacter[];
+  quests: SessionSnapshotQuest[];
+  diceRolls?: SessionSnapshotDiceRoll[];
+}
+
+export interface RestoreSessionResult {
+  restored: true;
+  counts: {
+    characters: number;
+    quests: number;
+    diceRolls: number;
+    avatars: number;
+  };
+}
 
 export interface SpendStatPayload {
   stat: StatName;
