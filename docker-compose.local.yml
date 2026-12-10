@@ -12,7 +12,7 @@ services:
       STATIC_DIR: "/app/frontend/dist"
       GM_TOKEN: "${GM_TOKEN:-change-me-gm-secret-token}"
     volumes:
-      - nri_data:/data
+      - ./data:/data
     restart: unless-stopped
     healthcheck:
       test:
@@ -26,6 +26,3 @@ services:
       timeout: 5s
       retries: 3
       start_period: 15s
-
-volumes:
-  nri_data:

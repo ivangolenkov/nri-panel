@@ -81,7 +81,7 @@
    http://localhost:3000/gm/<ваш_GM_TOKEN>
    ```
 
-При первом старте база данных SQLite и все миграции Prisma применяются автоматически внутри volume `nri_data` (`/data/db.sqlite` и `/data/uploads`).
+При первом старте база данных SQLite и все миграции Prisma применяются автоматически в локальной папке `./data` рядом с `docker-compose.yml` (`./data/db.sqlite` и `./data/uploads`, смонтированной в `/data` контейнера).
 
 **Обновление до новой версии:**
 ```bash
