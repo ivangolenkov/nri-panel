@@ -10,6 +10,7 @@ import CharacterStatsSection from '../components/player/CharacterStatsSection.vu
 import PartyTab from '../components/player/PartyTab.vue';
 import PlayerNotebookSection from '../components/player/PlayerNotebookSection.vue';
 import QuestsTab from '../components/player/QuestsTab.vue';
+import RelationsTab from '../components/player/RelationsTab.vue';
 import SpendStatModal from '../components/player/SpendStatModal.vue';
 import DiceRollerDrawer from '../components/shared/DiceRollerDrawer.vue';
 import { usePlayerStore } from '../stores/player';
@@ -17,7 +18,7 @@ import type { StatName } from '../types/api';
 import { STAT_LABELS } from '../utils/formatters';
 import AccessDeniedView from './AccessDeniedView.vue';
 
-type PlayerTab = 'character' | 'party' | 'quests';
+type PlayerTab = 'character' | 'party' | 'quests' | 'relations';
 
 const route = useRoute();
 const playerStore = usePlayerStore();
@@ -34,6 +35,7 @@ const tabs: Array<{ id: PlayerTab; label: string }> = [
   { id: 'character', label: 'Персонаж' },
   { id: 'party', label: 'Партия' },
   { id: 'quests', label: 'Квесты' },
+  { id: 'relations', label: 'Отношения' },
 ];
 
 const selectedStatLabel = computed(() =>
@@ -122,7 +124,7 @@ function retryLoad(): void {
 
     <template v-else-if="playerStore.character">
       <nav
-        class="sticky top-2 z-20 mb-4 grid grid-cols-3 gap-1.5 rounded-2xl border border-slate-800 bg-slate-900/95 p-1.5 shadow-lg backdrop-blur-sm"
+        class="sticky top-2 z-20 mb-4 grid grid-cols-4 gap-1.5 rounded-2xl border border-slate-800 bg-slate-900/95 p-1.5 shadow-lg backdrop-blur-sm"
         role="tablist"
         aria-label="Разделы панели игрока"
       >
@@ -224,10 +226,12 @@ function retryLoad(): void {
       />
 
       <QuestsTab
-        v-else
+        v-else-if="activeTab === 'quests'"
         :quests="playerStore.quests"
         :loading="playerStore.questsLoading"
       />
+
+      <RelationsTab v-else />
 
       <SpendStatModal
         :open="statToSpend !== null"

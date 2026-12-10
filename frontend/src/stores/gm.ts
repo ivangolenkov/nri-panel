@@ -11,6 +11,7 @@ import type {
   CharacterNote,
   CreateCharacterNotePayload,
   CreateCharacterPayload,
+  CreateGmRelationPayload,
   CreateInventoryItemPayload,
   CreateQuestPayload,
   CreateQuestStepPayload,
@@ -21,6 +22,7 @@ import type {
   GmQuest,
   GmQuestStep,
   InventoryItem,
+  Relation,
   RestoreSessionResult,
   SessionSnapshot,
   Skill,
@@ -29,6 +31,7 @@ import type {
   StatusEffect,
   UpdateCharacterNotePayload,
   UpdateCharacterPayload,
+  UpdateGmRelationPayload,
   UpdateInventoryItemPayload,
   UpdateQuestPayload,
   UpdateQuestStepPayload,
@@ -51,12 +54,16 @@ export const useGmStore = defineStore('gm', () => {
   const selectedCharacterId = ref<string | null>(null);
   const quests = ref<GmQuest[]>([]);
   const selectedQuestId = ref<string | null>(null);
+  const relations = ref<Relation[]>([]);
   const initialized = ref(false);
   const loading = ref(false);
   const refreshing = ref(false);
   const questsInitialized = ref(false);
   const questsLoading = ref(false);
   const questsRefreshing = ref(false);
+  const relationsInitialized = ref(false);
+  const relationsLoading = ref(false);
+  const relationsRefreshing = ref(false);
   const mutating = ref(false);
   const uploadingAvatar = ref(false);
   const exportingSession = ref(false);
@@ -143,12 +150,16 @@ export const useGmStore = defineStore('gm', () => {
     selectedCharacterId.value = null;
     quests.value = [];
     selectedQuestId.value = null;
+    relations.value = [];
     initialized.value = false;
     loading.value = false;
     refreshing.value = false;
     questsInitialized.value = false;
     questsLoading.value = false;
     questsRefreshing.value = false;
+    relationsInitialized.value = false;
+    relationsLoading.value = false;
+    relationsRefreshing.value = false;
     mutating.value = false;
     uploadingAvatar.value = false;
     exportingSession.value = false;
@@ -256,6 +267,13 @@ export const useGmStore = defineStore('gm', () => {
       return;
     }
 
+    if (event.type === 'RELATIONS_UPDATED') {
+      if (relationsInitialized.value) {
+        void loadRelations(undefined, { silent: true });
+      }
+      return;
+    }
+
     if (event.type === 'ROLLS_UPDATED') {
       useRollsStore().handleSseRollsUpdated(token.value);
       return;
@@ -265,6 +283,9 @@ export const useGmStore = defineStore('gm', () => {
       void loadCharacters(undefined, { silent: true });
       if (questsInitialized.value) {
         void loadQuests(undefined, { silent: true });
+      }
+      if (relationsInitialized.value) {
+        void loadRelations(undefined, { silent: true });
       }
       useRollsStore().handleSseRollsUpdated(token.value);
     }
@@ -414,6 +435,67 @@ export const useGmStore = defineStore('gm', () => {
     }
   }
 
+  async function loadRelations(
+    nextToken?: string,
+    options: { silent?: boolean } = {},
+  ): Promise<boolean> {
+    if (nextToken !== undefined) {
+      token.value = nextToken;
+    }
+
+    const activeToken = token.value;
+    if (!activeToken || activeToken.trim().length === 0) {
+      handleAccessDenied();
+      return false;
+    }
+
+    const isSilent = Boolean(options.silent && relationsInitialized.value);
+    if (isSilent) {
+      relationsRefreshing.value = true;
+    } else {
+      relationsLoading.value = true;
+    }
+    error.value = null;
+
+    const requestSession = sessionVersion;
+
+    try {
+      const data = await gmApi.getRelations(activeToken);
+      if (
+        requestSession !== sessionVersion ||
+        token.value !== activeToken
+      ) {
+        return false;
+      }
+      relations.value = Array.isArray(data) ? data : [];
+      relationsInitialized.value = true;
+      accessDenied.value = false;
+      return true;
+    } catch (err: unknown) {
+      if (
+        requestSession !== sessionVersion ||
+        token.value !== activeToken
+      ) {
+        return false;
+      }
+
+      if (isAuthError(err)) {
+        handleAccessDenied();
+      } else {
+        error.value = toErrorMessage(
+          err,
+          'Не удалось загрузить список отношений',
+        );
+      }
+      return false;
+    } finally {
+      if (requestSession === sessionVersion) {
+        relationsLoading.value = false;
+        relationsRefreshing.value = false;
+      }
+    }
+  }
+
   async function initSession(nextToken: string): Promise<void> {
     sessionVersion += 1;
     const currentSession = sessionVersion;
@@ -425,10 +507,14 @@ export const useGmStore = defineStore('gm', () => {
     selectedCharacterId.value = null;
     quests.value = [];
     selectedQuestId.value = null;
+    relations.value = [];
     initialized.value = false;
     questsInitialized.value = false;
     questsLoading.value = false;
     questsRefreshing.value = false;
+    relationsInitialized.value = false;
+    relationsLoading.value = false;
+    relationsRefreshing.value = false;
     accessDenied.value = false;
     error.value = null;
 
@@ -1132,6 +1218,9 @@ export const useGmStore = defineStore('gm', () => {
       if (questsInitialized.value) {
         await loadQuests(activeToken, { silent: true });
       }
+      if (relationsInitialized.value) {
+        await loadRelations(activeToken, { silent: true });
+      }
       const rollsStore = useRollsStore();
       if (rollsStore.loaded || rollsStore.drawerOpen) {
         await rollsStore.loadRolls(activeToken, { silent: true });
@@ -1163,6 +1252,51 @@ export const useGmStore = defineStore('gm', () => {
     }
   }
 
+  async function createRelation(
+    payload: CreateGmRelationPayload,
+  ): Promise<Relation | null> {
+    const created = await runGmAction(
+      (activeToken) => gmApi.createRelation(activeToken, payload),
+      'Не удалось создать отношение',
+    );
+    if (created) {
+      relations.value = [...relations.value, created];
+      relationsInitialized.value = true;
+    }
+    return created;
+  }
+
+  async function updateRelation(
+    relationId: string,
+    payload: UpdateGmRelationPayload,
+  ): Promise<Relation | null> {
+    const updated = await runGmAction(
+      (activeToken) => gmApi.updateRelation(activeToken, relationId, payload),
+      'Не удалось обновить отношение',
+    );
+    if (updated) {
+      relations.value = relations.value.map((rel) =>
+        rel.id === relationId ? updated : rel,
+      );
+    }
+    return updated;
+  }
+
+  async function deleteRelation(relationId: string): Promise<boolean> {
+    const deleted = await runGmAction(
+      async (activeToken) => {
+        await gmApi.deleteRelation(activeToken, relationId);
+        return true;
+      },
+      'Не удалось удалить отношение',
+    );
+    if (deleted) {
+      relations.value = relations.value.filter((rel) => rel.id !== relationId);
+      return true;
+    }
+    return false;
+  }
+
   function clearError(): void {
     error.value = null;
   }
@@ -1175,12 +1309,16 @@ export const useGmStore = defineStore('gm', () => {
     selectedCharacterId.value = null;
     quests.value = [];
     selectedQuestId.value = null;
+    relations.value = [];
     initialized.value = false;
     loading.value = false;
     refreshing.value = false;
     questsInitialized.value = false;
     questsLoading.value = false;
     questsRefreshing.value = false;
+    relationsInitialized.value = false;
+    relationsLoading.value = false;
+    relationsRefreshing.value = false;
     mutating.value = false;
     uploadingAvatar.value = false;
     exportingSession.value = false;
@@ -1197,12 +1335,16 @@ export const useGmStore = defineStore('gm', () => {
     quests,
     selectedQuestId,
     selectedQuest,
+    relations,
     initialized,
     loading,
     refreshing,
     questsInitialized,
     questsLoading,
     questsRefreshing,
+    relationsInitialized,
+    relationsLoading,
+    relationsRefreshing,
     mutating,
     uploadingAvatar,
     exportingSession,
@@ -1213,6 +1355,7 @@ export const useGmStore = defineStore('gm', () => {
     initSession,
     loadCharacters,
     loadQuests,
+    loadRelations,
     connectEvents,
     disconnectEvents,
     selectCharacter,
@@ -1246,6 +1389,9 @@ export const useGmStore = defineStore('gm', () => {
     updateQuestStep,
     deleteQuestStep,
     reorderQuestSteps,
+    createRelation,
+    updateRelation,
+    deleteRelation,
     exportSession,
     importSession,
     clearError,

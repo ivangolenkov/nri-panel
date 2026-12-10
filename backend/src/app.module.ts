@@ -10,6 +10,7 @@ import { HealthModule } from './health/health.module';
 import { NotesModule } from './notes/notes.module';
 import { PrismaModule } from './prisma/prisma.module';
 import { QuestsModule } from './quests/quests.module';
+import { RelationsModule } from './relations/relations.module';
 import { RollsModule } from './rolls/rolls.module';
 import { SessionModule } from './session/session.module';
 
@@ -23,6 +24,7 @@ import { SessionModule } from './session/session.module';
     CharacterItemsModule,
     NotesModule,
     QuestsModule,
+    RelationsModule,
     RollsModule,
     SessionModule,
   ],

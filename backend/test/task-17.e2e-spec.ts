@@ -396,6 +396,7 @@ describe('TASK-17: GM Session Export & Restore JSON (e2e)', () => {
         characters: 2,
         quests: 2,
         diceRolls: 2,
+        relations: 0,
         avatars: 1,
       },
     });
@@ -508,7 +509,13 @@ describe('TASK-17: GM Session Export & Restore JSON (e2e)', () => {
       .expect(200);
     expect(emptyRestore.body).toEqual({
       restored: true,
-      counts: { characters: 0, quests: 0, diceRolls: 0, avatars: 0 },
+      counts: {
+        characters: 0,
+        quests: 0,
+        diceRolls: 0,
+        relations: 0,
+        avatars: 0,
+      },
     });
     expect(fs.readdirSync(testDb.uploadDir)).toHaveLength(0);
     expect(await prisma.character.count()).toBe(0);

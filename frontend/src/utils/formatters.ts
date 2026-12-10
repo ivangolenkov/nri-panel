@@ -1,6 +1,7 @@
 import type {
   EffectKind,
   QuestStatus,
+  RelationTargetKind,
   StatName,
   Visibility,
 } from '../types/api';
@@ -42,6 +43,47 @@ export const QUEST_STEP_STATUS_LABELS: Record<QuestStatus, string> = {
   COMPLETED: 'Выполнен',
   FAILED: 'Провален',
 };
+
+export const RELATION_KIND_LABELS: Record<RelationTargetKind, string> = {
+  NPC: 'Персонаж',
+  FACTION: 'Фракция',
+};
+
+export function relationKindBadgeClasses(kind: RelationTargetKind): string {
+  switch (kind) {
+    case 'NPC':
+      return 'border-sky-500/40 bg-sky-500/15 text-sky-300';
+    case 'FACTION':
+      return 'border-purple-500/40 bg-purple-500/15 text-purple-300';
+  }
+}
+
+export function formatRelationValue(value: number): string {
+  if (value > 0) {
+    return `+${value}`;
+  }
+  return String(value);
+}
+
+export function relationAttitudeLabel(value: number): string {
+  if (value > 0) {
+    return 'Дружелюбные';
+  }
+  if (value < 0) {
+    return 'Враждебные';
+  }
+  return 'Нейтральные';
+}
+
+export function relationValueBadgeClasses(value: number): string {
+  if (value > 0) {
+    return 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300';
+  }
+  if (value < 0) {
+    return 'border-rose-500/40 bg-rose-500/15 text-rose-300';
+  }
+  return 'border-slate-600/80 bg-slate-800/90 text-slate-300';
+}
 
 export function effectBadgeClasses(kind: EffectKind): string {
   switch (kind) {

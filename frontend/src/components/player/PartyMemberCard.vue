@@ -5,8 +5,12 @@ import {
   EFFECT_KIND_LABELS,
   effectBadgeClasses,
   effectDetailCardClasses,
+  formatRelationValue,
   formatVisibilityLabel,
   getCharacterInitials,
+  RELATION_KIND_LABELS,
+  relationKindBadgeClasses,
+  relationValueBadgeClasses,
   visibilityBadgeClasses,
 } from '../../utils/formatters';
 
@@ -23,6 +27,8 @@ const expandedEffects = computed(() =>
     expandedEffectIds.value.has(effect.id),
   ),
 );
+
+const memberRelations = computed(() => props.member.relations ?? []);
 
 function toggleEffect(effectId: string): void {
   const next = new Set(expandedEffectIds.value);
@@ -170,6 +176,63 @@ function toggleEffect(effectId: string): void {
           >
             {{ note.content }}
           </p>
+        </li>
+      </ul>
+    </div>
+
+    <div class="mt-3.5 border-t border-slate-800/80 pt-3">
+      <h4 class="text-xs font-semibold uppercase tracking-wider text-slate-400">
+        Отношения
+      </h4>
+
+      <p
+        v-if="memberRelations.length === 0"
+        class="mt-2 text-xs text-slate-500"
+      >
+        Личных отношений пока нет
+      </p>
+
+      <ul
+        v-else
+        class="mt-2 space-y-2"
+      >
+        <li
+          v-for="relation in memberRelations"
+          :key="relation.id"
+          class="rounded-xl border border-slate-800 bg-slate-950/60 p-3"
+        >
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <h5 class="break-words text-sm font-semibold text-slate-100">
+                  {{ relation.name }}
+                </h5>
+                <span
+                  :class="[
+                    'inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-[11px] font-medium',
+                    relationKindBadgeClasses(relation.kind),
+                  ]"
+                >
+                  {{ RELATION_KIND_LABELS[relation.kind] }}
+                </span>
+              </div>
+              <p
+                v-if="relation.comment.trim().length > 0"
+                class="mt-1.5 break-words whitespace-pre-wrap text-xs leading-relaxed text-slate-300"
+              >
+                {{ relation.comment }}
+              </p>
+            </div>
+            <span
+              :data-relation-value="relation.value"
+              :class="[
+                'inline-flex shrink-0 min-w-10 items-center justify-center rounded-lg border px-2 py-0.5 text-xs font-bold tabular-nums',
+                relationValueBadgeClasses(relation.value),
+              ]"
+            >
+              {{ formatRelationValue(relation.value) }}
+            </span>
+          </div>
         </li>
       </ul>
     </div>

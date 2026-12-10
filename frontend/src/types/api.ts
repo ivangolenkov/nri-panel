@@ -10,6 +10,52 @@ export type UserRole = 'GM' | 'PLAYER';
 
 export type RollKind = 'DICE' | 'RANGE';
 
+export type RelationTargetKind = 'NPC' | 'FACTION';
+
+export interface Relation {
+  id: string;
+  kind: RelationTargetKind;
+  name: string;
+  comment: string;
+  value: number;
+  isGlobal: boolean;
+  characterId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreatePlayerRelationPayload {
+  kind?: RelationTargetKind;
+  name: string;
+  comment?: string;
+  value?: number;
+}
+
+export interface UpdatePlayerRelationPayload {
+  kind?: RelationTargetKind;
+  name?: string;
+  comment?: string;
+  value?: number;
+}
+
+export interface CreateGmRelationPayload {
+  kind?: RelationTargetKind;
+  name: string;
+  comment?: string;
+  value?: number;
+  isGlobal?: boolean;
+  characterId?: string | null;
+}
+
+export interface UpdateGmRelationPayload {
+  kind?: RelationTargetKind;
+  name?: string;
+  comment?: string;
+  value?: number;
+  isGlobal?: boolean;
+  characterId?: string | null;
+}
+
 export interface DiceRoll {
   id: string;
   rollerRole: UserRole;
@@ -126,6 +172,7 @@ export interface PartyMember {
   level: number;
   statusEffects: StatusEffect[];
   notes: CharacterNote[];
+  relations?: Relation[];
 }
 
 export interface QuestStep {
@@ -164,6 +211,7 @@ export type SseEvent =
   | { type: 'CONNECTED'; role: UserRole }
   | { type: 'CHARACTER_UPDATED'; characterId: string }
   | { type: 'QUESTS_UPDATED' }
+  | { type: 'RELATIONS_UPDATED' }
   | { type: 'ROLLS_UPDATED' }
   | { type: 'SESSION_RESTORED' }
   | { type: 'ACCESS_REVOKED' };
@@ -254,12 +302,25 @@ export interface SessionSnapshotDiceRoll {
   createdAt?: string;
 }
 
+export interface SessionSnapshotRelation {
+  id: string;
+  kind: RelationTargetKind;
+  name: string;
+  comment?: string;
+  value: number;
+  isGlobal: boolean;
+  characterId?: string | null;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
 export interface SessionSnapshot {
   version: 1;
   exportedAt?: string;
   characters: SessionSnapshotCharacter[];
   quests: SessionSnapshotQuest[];
   diceRolls?: SessionSnapshotDiceRoll[];
+  relations?: SessionSnapshotRelation[];
 }
 
 export interface RestoreSessionResult {
@@ -268,6 +329,7 @@ export interface RestoreSessionResult {
     characters: number;
     quests: number;
     diceRolls: number;
+    relations?: number;
     avatars: number;
   };
 }

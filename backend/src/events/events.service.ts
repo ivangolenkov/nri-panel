@@ -104,6 +104,15 @@ export class EventsService implements OnModuleDestroy {
   }
 
   /**
+   * Broadcasts a lightweight RELATIONS_UPDATED invalidation signal without private payload.
+   */
+  emitRelationsUpdated(): void {
+    this.broadcast({
+      type: 'RELATIONS_UPDATED',
+    });
+  }
+
+  /**
    * Sends a ROLLS_UPDATED invalidation signal only to clients permitted to see the roll.
    * - Public roll / clear: all connected clients.
    * - Private GM roll: GM clients only.

@@ -3,8 +3,10 @@ import type {
   CharacterNote,
   CreateCharacterNotePayload,
   CreateCharacterPayload,
+  CreateGmRelationPayload,
   CreateInventoryItemPayload,
   CreatePlayerNotePayload,
+  CreatePlayerRelationPayload,
   CreateQuestPayload,
   CreateQuestStepPayload,
   CreateRollPayload,
@@ -18,6 +20,7 @@ import type {
   PartyMember,
   PlayerNote,
   PlayerQuest,
+  Relation,
   ReorderQuestStepsPayload,
   RestoreSessionResult,
   SessionSnapshot,
@@ -27,9 +30,11 @@ import type {
   StatusEffect,
   UpdateCharacterNotePayload,
   UpdateCharacterPayload,
+  UpdateGmRelationPayload,
   UpdateInventoryItemPayload,
   UpdateNoteVisibilityPayload,
   UpdatePlayerNotePayload,
+  UpdatePlayerRelationPayload,
   UpdateQuestPayload,
   UpdateQuestStepPayload,
   UpdateSkillPayload,
@@ -166,6 +171,46 @@ export const playerApi = {
 
   getQuests(token: string): Promise<PlayerQuest[]> {
     return apiRequest<PlayerQuest[]>('/api/quests', { token, method: 'GET' });
+  },
+
+  getRelations(token: string): Promise<Relation[]> {
+    return apiRequest<Relation[]>('/api/relations', { token, method: 'GET' });
+  },
+
+  createRelation(
+    token: string,
+    payload: CreatePlayerRelationPayload,
+  ): Promise<Relation> {
+    return apiRequest<Relation>('/api/me/relations', {
+      token,
+      method: 'POST',
+      body: payload,
+    });
+  },
+
+  updateRelation(
+    token: string,
+    relationId: string,
+    payload: UpdatePlayerRelationPayload,
+  ): Promise<Relation> {
+    return apiRequest<Relation>(
+      `/api/me/relations/${encodeURIComponent(relationId)}`,
+      {
+        token,
+        method: 'PATCH',
+        body: payload,
+      },
+    );
+  },
+
+  deleteRelation(token: string, relationId: string): Promise<void> {
+    return apiRequest<void>(
+      `/api/me/relations/${encodeURIComponent(relationId)}`,
+      {
+        token,
+        method: 'DELETE',
+      },
+    );
   },
 
   spendStat(token: string, stat: StatName): Promise<Character> {
@@ -776,6 +821,49 @@ export const gmApi = {
         token,
         method: 'PATCH',
         body,
+      },
+    );
+  },
+
+  getRelations(token: string): Promise<Relation[]> {
+    return apiRequest<Relation[]>('/api/gm/relations', {
+      token,
+      method: 'GET',
+    });
+  },
+
+  createRelation(
+    token: string,
+    payload: CreateGmRelationPayload,
+  ): Promise<Relation> {
+    return apiRequest<Relation>('/api/gm/relations', {
+      token,
+      method: 'POST',
+      body: payload,
+    });
+  },
+
+  updateRelation(
+    token: string,
+    relationId: string,
+    payload: UpdateGmRelationPayload,
+  ): Promise<Relation> {
+    return apiRequest<Relation>(
+      `/api/gm/relations/${encodeURIComponent(relationId)}`,
+      {
+        token,
+        method: 'PATCH',
+        body: payload,
+      },
+    );
+  },
+
+  deleteRelation(token: string, relationId: string): Promise<void> {
+    return apiRequest<void>(
+      `/api/gm/relations/${encodeURIComponent(relationId)}`,
+      {
+        token,
+        method: 'DELETE',
       },
     );
   },

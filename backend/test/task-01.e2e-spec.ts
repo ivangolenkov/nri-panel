@@ -31,7 +31,7 @@ describe('TASK-01: Monorepo & DB infrastructure (e2e)', () => {
     expect(response.body).toEqual({ status: 'ok', db: 'ok' });
   });
 
-  it('2. Freshly migrated database has all 11 tables created and 0 records', async () => {
+  it('2. Freshly migrated database has all 12 tables created and 0 records', async () => {
     const tables = await prisma.$queryRawUnsafe<Array<{ name: string }>>(
       "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != '_prisma_migrations' ORDER BY name;",
     );
@@ -46,6 +46,7 @@ describe('TASK-01: Monorepo & DB infrastructure (e2e)', () => {
       'Quest',
       'QuestAssignment',
       'QuestStep',
+      'Relation',
       'Skill',
       'Spell',
       'StatusEffect',
@@ -63,9 +64,10 @@ describe('TASK-01: Monorepo & DB infrastructure (e2e)', () => {
       prisma.questStep.count(),
       prisma.questAssignment.count(),
       prisma.diceRoll.count(),
+      prisma.relation.count(),
     ]);
 
-    expect(counts).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(counts).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
   });
 
   it('3. SQLite PRAGMAs (journal_mode=wal, foreign_keys=1, busy_timeout=5000) are active', async () => {
@@ -146,6 +148,15 @@ describe('TASK-01: Monorepo & DB infrastructure (e2e)', () => {
             content: 'Найти таверну у причала',
           },
         },
+        relations: {
+          create: {
+            kind: 'FACTION',
+            name: 'Гильдия воров',
+            comment: 'Старый долг',
+            value: -2,
+            isGlobal: false,
+          },
+        },
       },
     });
 
@@ -171,6 +182,7 @@ describe('TASK-01: Monorepo & DB infrastructure (e2e)', () => {
     expect(await prisma.inventoryItem.count({ where: { characterId: character.id } })).toBe(1);
     expect(await prisma.characterNote.count({ where: { characterId: character.id } })).toBe(1);
     expect(await prisma.playerNote.count({ where: { characterId: character.id } })).toBe(1);
+    expect(await prisma.relation.count({ where: { characterId: character.id } })).toBe(1);
     expect(await prisma.questAssignment.count({ where: { characterId: character.id } })).toBe(1);
     expect(await prisma.questStep.count({ where: { questId: quest.id } })).toBe(2);
 
@@ -183,6 +195,7 @@ describe('TASK-01: Monorepo & DB infrastructure (e2e)', () => {
     expect(await prisma.inventoryItem.count({ where: { characterId: character.id } })).toBe(0);
     expect(await prisma.characterNote.count({ where: { characterId: character.id } })).toBe(0);
     expect(await prisma.playerNote.count({ where: { characterId: character.id } })).toBe(0);
+    expect(await prisma.relation.count({ where: { characterId: character.id } })).toBe(0);
     expect(await prisma.questAssignment.count({ where: { characterId: character.id } })).toBe(0);
 
     expect(await prisma.quest.count({ where: { id: quest.id } })).toBe(1);

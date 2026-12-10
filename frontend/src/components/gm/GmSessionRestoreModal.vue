@@ -62,6 +62,9 @@ const previewSummary = computed(() => {
     diceRollsCount: Array.isArray(snapshot.diceRolls)
       ? snapshot.diceRolls.length
       : 0,
+    relationsCount: Array.isArray(snapshot.relations)
+      ? snapshot.relations.length
+      : 0,
     avatarsCount,
   };
 });
@@ -134,6 +137,16 @@ function parseSnapshotJson(rawText: string): {
     return {
       snapshot: null,
       error: 'Поле diceRolls должно быть массивом.',
+    };
+  }
+
+  if (
+    candidate.relations !== undefined &&
+    !Array.isArray(candidate.relations)
+  ) {
+    return {
+      snapshot: null,
+      error: 'Поле relations должно быть массивом.',
     };
   }
 
@@ -280,7 +293,7 @@ function handleClose(): void {
           </span>
         </div>
 
-        <dl class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <dl class="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
           <div class="rounded-lg border border-slate-800 bg-slate-900/90 p-2 text-center">
             <dt class="text-[11px] text-slate-400">
               Персонажи
@@ -295,6 +308,14 @@ function handleClose(): void {
             </dt>
             <dd class="mt-0.5 text-base font-bold text-slate-100">
               {{ previewSummary.questsCount }}
+            </dd>
+          </div>
+          <div class="rounded-lg border border-slate-800 bg-slate-900/90 p-2 text-center">
+            <dt class="text-[11px] text-slate-400">
+              Отношения
+            </dt>
+            <dd class="mt-0.5 text-base font-bold text-slate-100">
+              {{ previewSummary.relationsCount }}
             </dd>
           </div>
           <div class="rounded-lg border border-slate-800 bg-slate-900/90 p-2 text-center">

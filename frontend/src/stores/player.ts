@@ -11,6 +11,7 @@ import type {
   Character,
   CreateInventoryItemPayload,
   CreatePlayerNotePayload,
+  CreatePlayerRelationPayload,
   CreateSkillPayload,
   CreateSpellPayload,
   CreateStatusEffectPayload,
@@ -18,6 +19,7 @@ import type {
   PartyMember,
   PlayerNote,
   PlayerQuest,
+  Relation,
   Skill,
   Spell,
   SseEvent,
@@ -26,6 +28,7 @@ import type {
   UpdateCharacterPayload,
   UpdateInventoryItemPayload,
   UpdatePlayerNotePayload,
+  UpdatePlayerRelationPayload,
   UpdateSkillPayload,
   UpdateSpellPayload,
   UpdateStatusEffectPayload,
@@ -36,9 +39,12 @@ export const usePlayerStore = defineStore('player', () => {
   const character = ref<Character | null>(null);
   const party = ref<PartyMember[]>([]);
   const quests = ref<PlayerQuest[]>([]);
+  const relations = ref<Relation[]>([]);
+  const relationsInitialized = ref(false);
   const loading = ref(false);
   const partyLoading = ref(false);
   const questsLoading = ref(false);
+  const relationsLoading = ref(false);
   const refreshing = ref(false);
   const spendingStat = ref(false);
   const noteSubmitting = ref(false);
@@ -65,9 +71,12 @@ export const usePlayerStore = defineStore('player', () => {
     character.value = null;
     party.value = [];
     quests.value = [];
+    relations.value = [];
+    relationsInitialized.value = false;
     loading.value = false;
     partyLoading.value = false;
     questsLoading.value = false;
+    relationsLoading.value = false;
     refreshing.value = false;
     mutating.value = false;
     uploadingAvatar.value = false;
@@ -113,6 +122,14 @@ export const usePlayerStore = defineStore('player', () => {
       return;
     }
 
+    if (event.type === 'RELATIONS_UPDATED') {
+      void loadParty({ silent: true });
+      if (relationsInitialized.value) {
+        void loadRelations({ silent: true });
+      }
+      return;
+    }
+
     if (event.type === 'ROLLS_UPDATED') {
       useRollsStore().handleSseRollsUpdated(token.value);
       return;
@@ -122,6 +139,9 @@ export const usePlayerStore = defineStore('player', () => {
       void loadMe(undefined, { silent: true });
       void loadParty({ silent: true });
       void loadQuests({ silent: true });
+      if (relationsInitialized.value) {
+        void loadRelations({ silent: true });
+      }
       useRollsStore().handleSseRollsUpdated(token.value);
     }
   }
@@ -278,6 +298,53 @@ export const usePlayerStore = defineStore('player', () => {
     );
   }
 
+  async function loadRelations(
+    options: { silent?: boolean } = {},
+  ): Promise<void> {
+    const activeToken = token.value;
+    if (!activeToken || activeToken.trim().length === 0) {
+      return;
+    }
+
+    if (!options.silent) {
+      relationsLoading.value = true;
+    }
+
+    const requestSession = sessionVersion;
+
+    try {
+      const data = await playerApi.getRelations(activeToken);
+      if (
+        requestSession !== sessionVersion ||
+        token.value !== activeToken
+      ) {
+        return;
+      }
+      relations.value = Array.isArray(data) ? data : [];
+      relationsInitialized.value = true;
+    } catch (err: unknown) {
+      if (
+        requestSession !== sessionVersion ||
+        token.value !== activeToken
+      ) {
+        return;
+      }
+
+      if (isAuthError(err)) {
+        handleAccessDenied();
+      } else {
+        error.value = toErrorMessage(
+          err,
+          'Не удалось загрузить список отношений',
+        );
+      }
+    } finally {
+      if (requestSession === sessionVersion) {
+        relationsLoading.value = false;
+      }
+    }
+  }
+
   async function initSession(nextToken: string): Promise<void> {
     sessionVersion += 1;
     const currentSession = sessionVersion;
@@ -288,6 +355,9 @@ export const usePlayerStore = defineStore('player', () => {
     character.value = null;
     party.value = [];
     quests.value = [];
+    relations.value = [];
+    relationsInitialized.value = false;
+    relationsLoading.value = false;
     accessDenied.value = false;
     error.value = null;
 
@@ -761,6 +831,51 @@ export const usePlayerStore = defineStore('player', () => {
     return result === true;
   }
 
+  async function createRelation(
+    payload: CreatePlayerRelationPayload,
+  ): Promise<Relation | null> {
+    return runCharacterMutation(
+      'Не удалось добавить отношение',
+      (activeToken) => playerApi.createRelation(activeToken, payload),
+      (created) => {
+        relations.value = [...relations.value, created];
+        relationsInitialized.value = true;
+      },
+    );
+  }
+
+  async function updateRelation(
+    relationId: string,
+    payload: UpdatePlayerRelationPayload,
+  ): Promise<Relation | null> {
+    return runCharacterMutation(
+      'Не удалось обновить отношение',
+      (activeToken) =>
+        playerApi.updateRelation(activeToken, relationId, payload),
+      (updated) => {
+        relations.value = relations.value.map((rel) =>
+          rel.id === relationId ? updated : rel,
+        );
+      },
+    );
+  }
+
+  async function deleteRelation(relationId: string): Promise<boolean> {
+    const result = await runCharacterMutation(
+      'Не удалось удалить отношение',
+      async (activeToken) => {
+        await playerApi.deleteRelation(activeToken, relationId);
+        return true;
+      },
+      () => {
+        relations.value = relations.value.filter(
+          (rel) => rel.id !== relationId,
+        );
+      },
+    );
+    return result === true;
+  }
+
   function clearError(): void {
     error.value = null;
   }
@@ -772,9 +887,12 @@ export const usePlayerStore = defineStore('player', () => {
     character.value = null;
     party.value = [];
     quests.value = [];
+    relations.value = [];
+    relationsInitialized.value = false;
     loading.value = false;
     partyLoading.value = false;
     questsLoading.value = false;
+    relationsLoading.value = false;
     refreshing.value = false;
     spendingStat.value = false;
     noteSubmitting.value = false;
@@ -789,9 +907,12 @@ export const usePlayerStore = defineStore('player', () => {
     character,
     party,
     quests,
+    relations,
+    relationsInitialized,
     loading,
     partyLoading,
     questsLoading,
+    relationsLoading,
     refreshing,
     spendingStat,
     noteSubmitting,
@@ -803,6 +924,7 @@ export const usePlayerStore = defineStore('player', () => {
     loadMe,
     loadParty,
     loadQuests,
+    loadRelations,
     initSession,
     connectEvents,
     disconnectEvents,
@@ -825,6 +947,9 @@ export const usePlayerStore = defineStore('player', () => {
     createPlayerNote,
     updatePlayerNote,
     deletePlayerNote,
+    createRelation,
+    updateRelation,
+    deleteRelation,
     clearError,
     reset,
   };

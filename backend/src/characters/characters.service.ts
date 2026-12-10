@@ -119,6 +119,7 @@ export class CharactersService {
     await this.avatarsService.deleteAvatarByUrl(existing.avatarUrl);
     this.eventsService.revokeCharacterAccess(id);
     this.eventsService.emitCharacterUpdated(id);
+    this.eventsService.emitRelationsUpdated();
   }
 
   async regenerateToken(id: string) {
@@ -300,6 +301,12 @@ export class CharactersService {
             visibility: {
               in: [Visibility.ALL, Visibility.OTHERS_AND_GM],
             },
+          },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        },
+        relations: {
+          where: {
+            isGlobal: false,
           },
           orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         },

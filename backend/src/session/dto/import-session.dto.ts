@@ -1,4 +1,10 @@
-import { EffectKind, QuestStatus, RollKind, Visibility } from '@prisma/client';
+import {
+  EffectKind,
+  QuestStatus,
+  RelationTargetKind,
+  RollKind,
+  Visibility,
+} from '@prisma/client';
 import { Type } from 'class-transformer';
 import {
   Equals,
@@ -303,6 +309,41 @@ export class SnapshotDiceRollDto {
   createdAt?: string;
 }
 
+export class SnapshotRelationDto {
+  @IsString()
+  @IsNotEmpty()
+  id!: string;
+
+  @IsEnum(RelationTargetKind)
+  kind!: RelationTargetKind;
+
+  @IsString()
+  @IsNotEmpty()
+  name!: string;
+
+  @IsOptional()
+  @IsString()
+  comment?: string;
+
+  @IsInt()
+  value!: number;
+
+  @IsBoolean()
+  isGlobal!: boolean;
+
+  @IsOptional()
+  @IsString()
+  characterId?: string | null;
+
+  @IsOptional()
+  @IsISO8601()
+  createdAt?: string;
+
+  @IsOptional()
+  @IsISO8601()
+  updatedAt?: string;
+}
+
 export class ImportSessionDto {
   @Equals(1, { message: 'Unsupported session snapshot version (expected 1)' })
   version!: 1;
@@ -326,4 +367,10 @@ export class ImportSessionDto {
   @ValidateNested({ each: true })
   @Type(() => SnapshotDiceRollDto)
   diceRolls?: SnapshotDiceRollDto[];
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => SnapshotRelationDto)
+  relations?: SnapshotRelationDto[];
 }

@@ -475,7 +475,15 @@ describe('TASK-05: Character Notes Visibility, Player Notes & Party Tab (e2e)', 
       expect(Object.prototype.hasOwnProperty.call(member, field)).toBe(false);
     }
     expect(Object.keys(member).sort()).toEqual(
-      ['avatarUrl', 'id', 'level', 'name', 'notes', 'statusEffects'].sort(),
+      [
+        'avatarUrl',
+        'id',
+        'level',
+        'name',
+        'notes',
+        'relations',
+        'statusEffects',
+      ].sort(),
     );
   });
 

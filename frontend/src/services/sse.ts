@@ -40,6 +40,8 @@ function parseSseEvent(raw: string): SseEvent | null {
         return null;
       case 'QUESTS_UPDATED':
         return { type: 'QUESTS_UPDATED' };
+      case 'RELATIONS_UPDATED':
+        return { type: 'RELATIONS_UPDATED' };
       case 'ROLLS_UPDATED':
         return { type: 'ROLLS_UPDATED' };
       case 'SESSION_RESTORED':

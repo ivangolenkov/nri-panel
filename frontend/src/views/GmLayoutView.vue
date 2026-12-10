@@ -3,13 +3,14 @@ import { computed, onUnmounted, ref, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import GmCharactersTab from '../components/gm/GmCharactersTab.vue';
 import GmQuestsTab from '../components/gm/GmQuestsTab.vue';
+import GmRelationsTab from '../components/gm/GmRelationsTab.vue';
 import GmSessionRestoreModal from '../components/gm/GmSessionRestoreModal.vue';
 import DiceRollerDrawer from '../components/shared/DiceRollerDrawer.vue';
 import { useGmStore } from '../stores/gm';
 import type { RestoreSessionResult } from '../types/api';
 import AccessDeniedView from './AccessDeniedView.vue';
 
-type GmTab = 'characters' | 'quests';
+type GmTab = 'characters' | 'quests' | 'relations';
 
 const route = useRoute();
 const gmStore = useGmStore();
@@ -26,6 +27,7 @@ const routeToken = computed(() => {
 const tabs: Array<{ id: GmTab; label: string }> = [
   { id: 'characters', label: 'Персонажи' },
   { id: 'quests', label: 'Квесты' },
+  { id: 'relations', label: 'Отношения' },
 ];
 
 watch(
@@ -89,7 +91,11 @@ async function handleExportSession(): Promise<void> {
 }
 
 function handleSessionRestored(result: RestoreSessionResult): void {
-  sessionNotice.value = `Сессия восстановлена: персонажей — ${result.counts.characters}, квестов — ${result.counts.quests}, бросков — ${result.counts.diceRolls}.`;
+  const relationsSuffix =
+    typeof result.counts.relations === 'number'
+      ? `, отношений — ${result.counts.relations}`
+      : '';
+  sessionNotice.value = `Сессия восстановлена: персонажей — ${result.counts.characters}, квестов — ${result.counts.quests}, бросков — ${result.counts.diceRolls}${relationsSuffix}.`;
 }
 </script>
 
@@ -155,7 +161,7 @@ function handleSessionRestored(result: RestoreSessionResult): void {
         </div>
 
         <nav
-          class="grid grid-cols-2 gap-1.5 rounded-xl border border-slate-800 bg-slate-950/90 p-1"
+          class="grid grid-cols-3 gap-1.5 rounded-xl border border-slate-800 bg-slate-950/90 p-1"
           role="tablist"
           aria-label="Разделы панели мастера"
         >
@@ -241,7 +247,9 @@ function handleSessionRestored(result: RestoreSessionResult): void {
 
       <GmCharactersTab v-if="activeTab === 'characters'" />
 
-      <GmQuestsTab v-else />
+      <GmQuestsTab v-else-if="activeTab === 'quests'" />
+
+      <GmRelationsTab v-else />
 
       <GmSessionRestoreModal
         :open="restoreModalOpen"

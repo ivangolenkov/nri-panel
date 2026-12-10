@@ -1,5 +1,11 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { EffectKind, QuestStatus, RollKind, Visibility } from '@prisma/client';
+import {
+  EffectKind,
+  QuestStatus,
+  RelationTargetKind,
+  RollKind,
+  Visibility,
+} from '@prisma/client';
 import { EventsService } from '../events/events.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AvatarsService } from '../uploads/avatars.service';
@@ -91,12 +97,25 @@ export interface SessionSnapshotDiceRoll {
   createdAt: string;
 }
 
+export interface SessionSnapshotRelation {
+  id: string;
+  kind: RelationTargetKind;
+  name: string;
+  comment: string;
+  value: number;
+  isGlobal: boolean;
+  characterId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface SessionSnapshotV1 {
   version: 1;
   exportedAt: string;
   characters: SessionSnapshotCharacter[];
   quests: SessionSnapshotQuest[];
   diceRolls: SessionSnapshotDiceRoll[];
+  relations: SessionSnapshotRelation[];
 }
 
 export interface RestoreSessionResult {
@@ -105,6 +124,7 @@ export interface RestoreSessionResult {
     characters: number;
     quests: number;
     diceRolls: number;
+    relations: number;
     avatars: number;
   };
 }
@@ -118,7 +138,7 @@ export class SessionService {
   ) {}
 
   async exportSession(): Promise<SessionSnapshotV1> {
-    const [characters, quests, diceRolls] = await Promise.all([
+    const [characters, quests, diceRolls, relations] = await Promise.all([
       this.prisma.character.findMany({
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         include: {
@@ -139,6 +159,9 @@ export class SessionService {
       }),
       this.prisma.diceRoll.findMany({
         orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      }),
+      this.prisma.relation.findMany({
+        orderBy: [{ isGlobal: 'desc' }, { createdAt: 'asc' }, { id: 'asc' }],
       }),
     ]);
 
@@ -232,18 +255,34 @@ export class SessionService {
       createdAt: roll.createdAt.toISOString(),
     }));
 
+    const snapshotRelations: SessionSnapshotRelation[] = relations.map(
+      (relation) => ({
+        id: relation.id,
+        kind: relation.kind,
+        name: relation.name,
+        comment: relation.comment,
+        value: relation.value,
+        isGlobal: relation.isGlobal,
+        characterId: relation.characterId,
+        createdAt: relation.createdAt.toISOString(),
+        updatedAt: relation.updatedAt.toISOString(),
+      }),
+    );
+
     return {
       version: 1,
       exportedAt: new Date().toISOString(),
       characters: snapshotCharacters,
       quests: snapshotQuests,
       diceRolls: snapshotRolls,
+      relations: snapshotRelations,
     };
   }
 
   async importSession(dto: ImportSessionDto): Promise<RestoreSessionResult> {
     const diceRolls = dto.diceRolls ?? [];
-    this.validateSnapshotConsistency(dto, diceRolls);
+    const relations = dto.relations ?? [];
+    this.validateSnapshotConsistency(dto, diceRolls, relations);
 
     // Phase 1: Decode and validate all avatars in memory before touching disk or DB.
     const processedAvatarBuffers = new Map<string, Buffer>();
@@ -283,6 +322,7 @@ export class SessionService {
     // Phase 3: Atomically replace the entire database state in a single transaction.
     try {
       await this.prisma.$transaction(async (tx) => {
+        await tx.relation.deleteMany();
         await tx.diceRoll.deleteMany();
         await tx.questAssignment.deleteMany();
         await tx.questStep.deleteMany();
@@ -405,6 +445,24 @@ export class SessionService {
             },
           });
         }
+
+        for (const relation of relations) {
+          await tx.relation.create({
+            data: {
+              id: relation.id,
+              kind: relation.kind,
+              name: relation.name,
+              comment: relation.comment ?? '',
+              value: relation.value,
+              isGlobal: relation.isGlobal,
+              characterId: relation.isGlobal
+                ? null
+                : (relation.characterId ?? null),
+              createdAt: this.parseDate(relation.createdAt),
+              updatedAt: this.parseDate(relation.updatedAt),
+            },
+          });
+        }
       });
     } catch (error) {
       await this.cleanupAvatarFiles(writtenAvatarUrls);
@@ -427,6 +485,7 @@ export class SessionService {
         characters: dto.characters.length,
         quests: dto.quests.length,
         diceRolls: diceRolls.length,
+        relations: relations.length,
         avatars: writtenAvatarUrls.length,
       },
     };
@@ -435,6 +494,7 @@ export class SessionService {
   private validateSnapshotConsistency(
     dto: ImportSessionDto,
     diceRolls: NonNullable<ImportSessionDto['diceRolls']>,
+    relations: NonNullable<ImportSessionDto['relations']>,
   ): void {
     const characterIds = new Set<string>();
     const accessTokens = new Set<string>();
@@ -497,6 +557,29 @@ export class SessionService {
         throw new BadRequestException(
           `DiceRoll "${roll.id}" references unknown characterId "${roll.characterId}"`,
         );
+      }
+    }
+
+    const relationIds = new Set<string>();
+    for (const relation of relations) {
+      this.assertUnique(relationIds, relation.id, 'relation id');
+      if (relation.isGlobal) {
+        if (relation.characterId) {
+          throw new BadRequestException(
+            `Global relation "${relation.id}" cannot specify characterId`,
+          );
+        }
+      } else {
+        if (!relation.characterId) {
+          throw new BadRequestException(
+            `Personal relation "${relation.id}" must specify characterId`,
+          );
+        }
+        if (!characterIds.has(relation.characterId)) {
+          throw new BadRequestException(
+            `Relation "${relation.id}" references unknown characterId "${relation.characterId}"`,
+          );
+        }
       }
     }
   }
