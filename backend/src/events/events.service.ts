@@ -146,6 +146,15 @@ export class EventsService implements OnModuleDestroy {
   }
 
   /**
+   * Broadcasts a lightweight CALL_UPDATED invalidation signal without private payload.
+   */
+  emitCallUpdated(): void {
+    this.broadcast({
+      type: 'CALL_UPDATED',
+    });
+  }
+
+  /**
    * Broadcasts a lightweight SESSION_RESTORED invalidation signal without private payload.
    */
   emitSessionRestored(): void {

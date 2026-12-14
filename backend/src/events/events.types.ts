@@ -4,5 +4,6 @@ export type SseEventPayload =
   | { type: 'QUESTS_UPDATED' }
   | { type: 'RELATIONS_UPDATED' }
   | { type: 'ROLLS_UPDATED' }
+  | { type: 'CALL_UPDATED' }
   | { type: 'SESSION_RESTORED' }
   | { type: 'ACCESS_REVOKED' };

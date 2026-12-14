@@ -1,4 +1,6 @@
 import type {
+  CallStatus,
+  CallTokenResponse,
   Character,
   CharacterNote,
   CreateCharacterNotePayload,
@@ -427,6 +429,41 @@ export const rollsApi = {
     return apiRequest<void>('/api/rolls', {
       token,
       method: 'DELETE',
+    });
+  },
+};
+
+export const callApi = {
+  getStatus(token: string): Promise<CallStatus> {
+    return apiRequest<CallStatus>('/api/call/status', { token, method: 'GET' });
+  },
+
+  createToken(token: string): Promise<CallTokenResponse> {
+    return apiRequest<CallTokenResponse>('/api/call/token', {
+      token,
+      method: 'POST',
+    });
+  },
+
+  updatePresence(
+    token: string,
+    payload: { inCall: boolean; clientId: string },
+  ): Promise<CallStatus> {
+    return apiRequest<CallStatus>('/api/call/presence', {
+      token,
+      method: 'POST',
+      body: payload,
+    });
+  },
+
+  updatePinnedParticipant(
+    token: string,
+    identity: string | null,
+  ): Promise<CallStatus> {
+    return apiRequest<CallStatus>('/api/gm/call/pin', {
+      token,
+      method: 'PATCH',
+      body: { identity },
     });
   },
 };

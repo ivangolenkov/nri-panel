@@ -5,15 +5,19 @@ import GmCharactersTab from '../components/gm/GmCharactersTab.vue';
 import GmQuestsTab from '../components/gm/GmQuestsTab.vue';
 import GmRelationsTab from '../components/gm/GmRelationsTab.vue';
 import GmSessionRestoreModal from '../components/gm/GmSessionRestoreModal.vue';
+import CallPersistentHost from '../components/shared/CallPersistentHost.vue';
+import CallTab from '../components/shared/CallTab.vue';
 import DiceRollerDrawer from '../components/shared/DiceRollerDrawer.vue';
+import { useCallStore } from '../stores/call';
 import { useGmStore } from '../stores/gm';
 import type { RestoreSessionResult } from '../types/api';
 import AccessDeniedView from './AccessDeniedView.vue';
 
-type GmTab = 'characters' | 'quests' | 'relations';
+type GmTab = 'characters' | 'quests' | 'relations' | 'call';
 
 const route = useRoute();
 const gmStore = useGmStore();
+const callStore = useCallStore();
 
 const activeTab = ref<GmTab>('characters');
 const restoreModalOpen = ref(false);
@@ -24,11 +28,28 @@ const routeToken = computed(() => {
   return typeof raw === 'string' ? raw : '';
 });
 
-const tabs: Array<{ id: GmTab; label: string }> = [
-  { id: 'characters', label: 'Персонажи' },
-  { id: 'quests', label: 'Квесты' },
-  { id: 'relations', label: 'Отношения' },
-];
+const tabs = computed<Array<{ id: GmTab; label: string }>>(() => {
+  const base: Array<{ id: GmTab; label: string }> = [
+    { id: 'characters', label: 'Персонажи' },
+    { id: 'quests', label: 'Квесты' },
+    { id: 'relations', label: 'Отношения' },
+  ];
+  if (callStore.enabled) {
+    base.push({ id: 'call', label: 'Звонок' });
+  }
+  return base;
+});
+
+const isCallTab = computed(() => activeTab.value === 'call');
+
+watch(
+  () => callStore.enabled,
+  (isEnabled) => {
+    if (!isEnabled && activeTab.value === 'call') {
+      activeTab.value = 'characters';
+    }
+  },
+);
 
 watch(
   routeToken,
@@ -43,6 +64,7 @@ watch(
 
 onUnmounted(() => {
   gmStore.disconnectEvents();
+  void callStore.reset();
 });
 
 function retryLoad(): void {
@@ -104,10 +126,17 @@ function handleSessionRestored(result: RestoreSessionResult): void {
 
   <div
     v-else
-    class="mx-auto min-h-screen w-full max-w-7xl px-4 pt-4 pb-12 sm:px-6 sm:pt-6"
+    :class="
+      isCallTab
+        ? 'mx-auto flex h-dvh w-full max-w-none flex-col px-3 pt-3 pb-3 sm:px-4 sm:pt-3 sm:pb-3'
+        : 'mx-auto min-h-screen w-full max-w-7xl px-4 pt-4 pb-12 sm:px-6 sm:pt-6'
+    "
   >
     <header
-      class="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/95 px-4 py-3.5 shadow-lg sm:px-5"
+      :class="[
+        'flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-800 bg-slate-900/95 shadow-lg',
+        isCallTab ? 'mb-3 shrink-0 px-4 py-2.5 sm:px-5' : 'mb-5 px-4 py-3.5 sm:px-5',
+      ]"
     >
       <div>
         <div class="flex flex-wrap items-center gap-2">
@@ -161,7 +190,10 @@ function handleSessionRestored(result: RestoreSessionResult): void {
         </div>
 
         <nav
-          class="grid grid-cols-3 gap-1.5 rounded-xl border border-slate-800 bg-slate-950/90 p-1"
+          :class="[
+            'grid gap-1.5 rounded-xl border border-slate-800 bg-slate-950/90 p-1',
+            callStore.enabled ? 'grid-cols-4' : 'grid-cols-3',
+          ]"
           role="tablist"
           aria-label="Разделы панели мастера"
         >
@@ -171,15 +203,34 @@ function handleSessionRestored(result: RestoreSessionResult): void {
             type="button"
             role="tab"
             :aria-selected="activeTab === tab.id"
+            :data-testid="`gm-tab-${tab.id}`"
             :class="[
-              'min-h-10 rounded-lg px-4 py-1.5 text-sm font-semibold transition',
+              'inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-semibold transition sm:px-4',
               activeTab === tab.id
                 ? 'bg-amber-500 text-slate-950 shadow-sm'
                 : 'text-slate-300 hover:bg-slate-800 hover:text-slate-100',
             ]"
             @click="activeTab = tab.id"
           >
-            {{ tab.label }}
+            <span>{{ tab.label }}</span>
+            <span
+              v-if="tab.id === 'call' && (callStore.isActive || callStore.inCall)"
+              data-testid="call-tab-live-badge"
+              :class="[
+                'inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold',
+                activeTab === 'call'
+                  ? 'bg-slate-950/20 text-slate-950'
+                  : 'bg-emerald-500/20 text-emerald-300',
+              ]"
+            >
+              <span
+                :class="[
+                  'h-1.5 w-1.5 animate-pulse rounded-full',
+                  activeTab === 'call' ? 'bg-slate-950' : 'bg-emerald-400',
+                ]"
+              />
+              Live
+            </span>
           </button>
         </nav>
       </div>
@@ -249,12 +300,24 @@ function handleSessionRestored(result: RestoreSessionResult): void {
 
       <GmQuestsTab v-else-if="activeTab === 'quests'" />
 
-      <GmRelationsTab v-else />
+      <GmRelationsTab v-else-if="activeTab === 'relations'" />
+
+      <CallTab
+        v-else-if="activeTab === 'call' && callStore.enabled"
+        :token="routeToken"
+        role="GM"
+      />
 
       <GmSessionRestoreModal
         :open="restoreModalOpen"
         @close="restoreModalOpen = false"
         @restored="handleSessionRestored"
+      />
+
+      <CallPersistentHost
+        :token="routeToken"
+        :is-call-tab-active="isCallTab"
+        @open-call-tab="activeTab = 'call'"
       />
 
       <DiceRollerDrawer

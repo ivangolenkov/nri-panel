@@ -1,0 +1,18 @@
+# Опциональный Docker Compose оверлей для self-hosted LiveKit (single-node, без Redis).
+# Использование:
+#   1. Скопируйте livekit.yaml.example -> livekit.yaml и пропишите свои keys / domain.
+#   2. Пропишите LIVEKIT_URL, LIVEKIT_API_KEY, LIVEKIT_API_SECRET в .env.
+#   3. Запустите:
+#      docker compose -f docker-compose.yml -f docker-compose.livekit.yml up -d
+#
+# Подробная инструкция: docs/livekit-setup.md
+
+services:
+  livekit:
+    image: livekit/livekit-server:latest
+    container_name: nri-livekit
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./livekit.yaml:/etc/livekit.yaml:ro
+    command: --config /etc/livekit.yaml

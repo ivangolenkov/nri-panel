@@ -3,6 +3,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { AuthModule } from './auth/auth.module';
 import { RolesGuard } from './auth/roles.guard';
 import { TokenGuard } from './auth/token.guard';
+import { CallModule } from './call/call.module';
 import { CharactersModule } from './characters/characters.module';
 import { CharacterItemsModule } from './character-items/character-items.module';
 import { EventsModule } from './events/events.module';
@@ -20,6 +21,7 @@ import { SessionModule } from './session/session.module';
     AuthModule,
     EventsModule,
     HealthModule,
+    CallModule,
     CharactersModule,
     CharacterItemsModule,
     NotesModule,

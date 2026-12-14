@@ -6,6 +6,7 @@ import {
   gmApi,
 } from '../services/api';
 import { connectSse, type SseConnection } from '../services/sse';
+import { useCallStore } from './call';
 import { useRollsStore } from './rolls';
 import type {
   CharacterNote,
@@ -167,6 +168,7 @@ export const useGmStore = defineStore('gm', () => {
     error.value = null;
     disconnectEvents();
     useRollsStore().reset();
+    void useCallStore().reset();
   }
 
   function sortQuestSteps(steps: GmQuestStep[]): GmQuestStep[] {
@@ -279,6 +281,11 @@ export const useGmStore = defineStore('gm', () => {
       return;
     }
 
+    if (event.type === 'CALL_UPDATED') {
+      useCallStore().handleSseCallUpdated(token.value);
+      return;
+    }
+
     if (event.type === 'SESSION_RESTORED') {
       void loadCharacters(undefined, { silent: true });
       if (questsInitialized.value) {
@@ -288,6 +295,7 @@ export const useGmStore = defineStore('gm', () => {
         void loadRelations(undefined, { silent: true });
       }
       useRollsStore().handleSseRollsUpdated(token.value);
+      useCallStore().handleSseCallUpdated(token.value);
     }
   }
 
@@ -502,6 +510,7 @@ export const useGmStore = defineStore('gm', () => {
 
     disconnectEvents();
     useRollsStore().reset();
+    void useCallStore().reset();
     token.value = nextToken;
     characters.value = [];
     selectedCharacterId.value = null;
