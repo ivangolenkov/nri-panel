@@ -106,9 +106,9 @@
 * Для SSE (`GET /api/events`) токен передаётся в query-параметре `?token=...` (так как браузерный `EventSource` не поддерживает кастомные заголовки).
 * Разделение маршрутов:
   * `GET /api/health` — публичный.
-  * `GET /api/events`, `GET /api/rolls`, `POST /api/rolls` — доступны и `GM`, и `PLAYER`.
+  * `GET /api/events`, `GET /api/rolls`, `POST /api/rolls`, `GET /api/call/status`, `POST /api/call/token`, `POST /api/call/presence` — доступны и `GM`, и `PLAYER`.
   * `DELETE /api/rolls` — строго `@Roles('GM')` (`403 Forbidden` для `PLAYER`).
-  * `/api/gm/*` — строго `@Roles('GM')` (`403 Forbidden` для `PLAYER`).
+  * `/api/gm/*` (включая `/api/gm/call/*`) — строго `@Roles('GM')` (`403 Forbidden` для `PLAYER`).
   * `/api/me*`, `/api/party`, `/api/quests`, `/api/relations` — строго `@Roles('PLAYER')` (`403 Forbidden` для `GM`, у мастера собственные `/api/gm/*`).
   * Невалидный или отсутствующий токен на защищённых маршрутах всегда возвращает `401 Unauthorized`.
 
@@ -141,7 +141,7 @@
 * **У ГМ:** значение `0` отображается явно (приглушённым стилем) между кнопками `-` и `+`.
 
 ### 4.8. Безопасность SSE и отзыв токена
-* В SSE-событиях передаются **только сигналы инвалидации** (`{ type: 'CHARACTER_UPDATED', characterId }`, `{ type: 'QUESTS_UPDATED' }`, `{ type: 'RELATIONS_UPDATED' }`, `{ type: 'ROLLS_UPDATED' }` и `{ type: 'SESSION_RESTORED' }`), без приватного payload.
+* В SSE-событиях передаются **только сигналы инвалидации** (`{ type: 'CHARACTER_UPDATED', characterId }`, `{ type: 'QUESTS_UPDATED' }`, `{ type: 'RELATIONS_UPDATED' }`, `{ type: 'ROLLS_UPDATED' }`, `{ type: 'CALL_UPDATED' }` и `{ type: 'SESSION_RESTORED' }`), без приватного payload.
 * Для закрытых бросков (`DiceRoll.isPrivate === true`) сигнал `ROLLS_UPDATED` отправляется **таргетированно** только тем клиентам, которые имеют право видеть бросок (для закрытого броска ГМ — только ГМ; для закрытого броска игрока — только ГМ и сам бросивший игрок), чтобы не раскрывать даже сам факт закрытого броска остальным игрокам.
 * При вызове `POST /api/gm/characters/:id/regenerate-token` или `DELETE /api/gm/characters/:id` сервер обязан отправить уведомление об отзыве / немедленно завершить все открытые SSE-потоки старого токена этого персонажа. При восстановлении сессии (`POST /api/gm/session/import`) сервер обязан отозвать (`ACCESS_REVOKED`) открытые SSE-потоки всех игроков, чьи токены отсутствуют в восстановленном снимке или сопоставлены с другим `characterId`, а оставшимся клиентам отправить `SESSION_RESTORED`.
 
@@ -151,5 +151,5 @@
 
 * **ЗАПРЕТ НА МОКИ БЭКЕНДА:** в тестах `backend/` запрещено использовать `jest.mock()` или подменять `PrismaService`, Guards и бизнес-сервисы стабами. Каждый тест поднимает настоящее приложение NestJS против реального временного SQLite-файла с применёнными миграциями Prisma.
 * **Единообразие `INestApplication`:** создавайте настройку приложения (глобальный префикс `/api`, `ValidationPipe({ whitelist: true, forbidNonWhitelisted: true, transform: true })`) через общую функцию конфигурации, вызываемую и в `main.ts`, и в e2e-тестах, чтобы поведение в тестах на 100% совпадало с production.
-* **Динамическая конфигурация:** `PrismaService`, `TokenGuard` и сервис загрузки файлов должны читать `process.env.DATABASE_URL`, `process.env.GM_TOKEN` и `process.env.UPLOAD_DIR` в рантайме (при инициализации модуля), а не кешировать константы на уровне импорта файла, чтобы интеграционные тесты могли безопасно переопределять временные пути.
+* **Динамическая конфигурация:** `PrismaService`, `TokenGuard`, `LiveKitTokenService` и сервис загрузки файлов должны читать `process.env.DATABASE_URL`, `process.env.GM_TOKEN`, `process.env.LIVEKIT_*` и `process.env.UPLOAD_DIR` в рантайме (при инициализации модуля или вызове), а не кешировать константы на уровне импорта файла, чтобы интеграционные тесты могли безопасно переопределять временные пути и ключи.
 * **TypeScript Strict Mode:** никаких `any`, `@ts-ignore`, `@ts-expect-error`. В DTO-классах для `class-validator` используйте definite assignment (`name!: string;`).

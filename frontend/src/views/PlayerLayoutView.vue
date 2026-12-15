@@ -12,16 +12,20 @@ import PlayerNotebookSection from '../components/player/PlayerNotebookSection.vu
 import QuestsTab from '../components/player/QuestsTab.vue';
 import RelationsTab from '../components/player/RelationsTab.vue';
 import SpendStatModal from '../components/player/SpendStatModal.vue';
+import CallPersistentHost from '../components/shared/CallPersistentHost.vue';
+import CallTab from '../components/shared/CallTab.vue';
 import DiceRollerDrawer from '../components/shared/DiceRollerDrawer.vue';
+import { useCallStore } from '../stores/call';
 import { usePlayerStore } from '../stores/player';
 import type { StatName } from '../types/api';
 import { STAT_LABELS } from '../utils/formatters';
 import AccessDeniedView from './AccessDeniedView.vue';
 
-type PlayerTab = 'character' | 'party' | 'quests' | 'relations';
+type PlayerTab = 'character' | 'party' | 'quests' | 'relations' | 'call';
 
 const route = useRoute();
 const playerStore = usePlayerStore();
+const callStore = useCallStore();
 
 const activeTab = ref<PlayerTab>('character');
 const statToSpend = ref<StatName | null>(null);
@@ -31,12 +35,29 @@ const routeToken = computed(() => {
   return typeof raw === 'string' ? raw : '';
 });
 
-const tabs: Array<{ id: PlayerTab; label: string }> = [
-  { id: 'character', label: 'Персонаж' },
-  { id: 'party', label: 'Партия' },
-  { id: 'quests', label: 'Квесты' },
-  { id: 'relations', label: 'Отношения' },
-];
+const tabs = computed<Array<{ id: PlayerTab; label: string }>>(() => {
+  const base: Array<{ id: PlayerTab; label: string }> = [
+    { id: 'character', label: 'Персонаж' },
+    { id: 'party', label: 'Партия' },
+    { id: 'quests', label: 'Квесты' },
+    { id: 'relations', label: 'Отношения' },
+  ];
+  if (callStore.enabled) {
+    base.push({ id: 'call', label: 'Звонок' });
+  }
+  return base;
+});
+
+const isCallTab = computed(() => activeTab.value === 'call');
+
+watch(
+  () => callStore.enabled,
+  (isEnabled) => {
+    if (!isEnabled && activeTab.value === 'call') {
+      activeTab.value = 'character';
+    }
+  },
+);
 
 const selectedStatLabel = computed(() =>
   statToSpend.value ? STAT_LABELS[statToSpend.value] : '',
@@ -61,6 +82,7 @@ watch(
 
 onUnmounted(() => {
   playerStore.disconnectEvents();
+  void callStore.reset();
 });
 
 function openSpendModal(stat: StatName): void {
@@ -91,7 +113,11 @@ function retryLoad(): void {
 
   <div
     v-else
-    class="mx-auto min-h-screen w-full max-w-3xl px-3 pt-3 pb-10 sm:px-6 sm:pt-6"
+    :class="
+      isCallTab
+        ? 'mx-auto flex h-dvh w-full max-w-none flex-col px-2 pt-2 pb-2 sm:px-4 sm:pt-3 sm:pb-3'
+        : 'mx-auto min-h-screen w-full max-w-3xl px-3 pt-3 pb-10 sm:px-6 sm:pt-6'
+    "
   >
     <div
       v-if="playerStore.loading && !playerStore.character"
@@ -124,7 +150,11 @@ function retryLoad(): void {
 
     <template v-else-if="playerStore.character">
       <nav
-        class="sticky top-2 z-20 mb-4 grid grid-cols-4 gap-1.5 rounded-2xl border border-slate-800 bg-slate-900/95 p-1.5 shadow-lg backdrop-blur-sm"
+        :class="[
+          'z-20 grid gap-1.5 rounded-2xl border border-slate-800 bg-slate-900/95 p-1.5 shadow-lg backdrop-blur-sm',
+          callStore.enabled ? 'grid-cols-5' : 'grid-cols-4',
+          isCallTab ? 'mb-2.5 shrink-0' : 'sticky top-2 mb-4',
+        ]"
         role="tablist"
         aria-label="Разделы панели игрока"
       >
@@ -134,15 +164,34 @@ function retryLoad(): void {
           type="button"
           role="tab"
           :aria-selected="activeTab === tab.id"
+          :data-testid="`player-tab-${tab.id}`"
           :class="[
-            'min-h-11 rounded-xl px-2 py-2 text-sm font-semibold transition',
+            'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-1.5 py-2 text-xs font-semibold transition sm:px-2 sm:text-sm',
             activeTab === tab.id
               ? 'bg-amber-500 text-slate-950 shadow-sm'
               : 'text-slate-300 hover:bg-slate-800 hover:text-slate-100',
           ]"
           @click="activeTab = tab.id"
         >
-          {{ tab.label }}
+          <span class="truncate">{{ tab.label }}</span>
+          <span
+            v-if="tab.id === 'call' && (callStore.isActive || callStore.inCall)"
+            data-testid="call-tab-live-badge"
+            :class="[
+              'inline-flex shrink-0 items-center gap-1 rounded-full px-1.5 py-0.5 text-[10px] font-bold',
+              activeTab === 'call'
+                ? 'bg-slate-950/20 text-slate-950'
+                : 'bg-emerald-500/20 text-emerald-300',
+            ]"
+          >
+            <span
+              :class="[
+                'h-1.5 w-1.5 animate-pulse rounded-full',
+                activeTab === 'call' ? 'bg-slate-950' : 'bg-emerald-400',
+              ]"
+            />
+            Live
+          </span>
         </button>
       </nav>
 
@@ -231,7 +280,13 @@ function retryLoad(): void {
         :loading="playerStore.questsLoading"
       />
 
-      <RelationsTab v-else />
+      <RelationsTab v-else-if="activeTab === 'relations'" />
+
+      <CallTab
+        v-else-if="activeTab === 'call' && callStore.enabled"
+        :token="routeToken"
+        role="PLAYER"
+      />
 
       <SpendStatModal
         :open="statToSpend !== null"
@@ -240,6 +295,12 @@ function retryLoad(): void {
         :loading="playerStore.spendingStat"
         @confirm="confirmSpendStat"
         @cancel="closeSpendModal"
+      />
+
+      <CallPersistentHost
+        :token="routeToken"
+        :is-call-tab-active="isCallTab"
+        @open-call-tab="activeTab = 'call'"
       />
 
       <DiceRollerDrawer

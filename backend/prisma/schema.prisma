@@ -182,3 +182,11 @@ model Relation {
   @@index([characterId])
   @@index([isGlobal])
 }
+
+model CallRoom {
+  id             String   @id @default("default")
+  roomSlug       String   @default("main")
+  isActive       Boolean  @default(false)
+  pinnedIdentity String?
+  updatedAt      DateTime @updatedAt
+}

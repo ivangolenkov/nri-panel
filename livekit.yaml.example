@@ -1,0 +1,40 @@
+# Пример конфигурации self-hosted LiveKit (single-node, без Redis) для NRI Panel.
+# Скопируйте этот файл в livekit.yaml и замените ключи и домен.
+#
+# Генерация ключей:
+#   docker run --rm livekit/livekit-server generate-keys
+#
+# Подробное руководство: docs/livekit-setup.md
+
+port: 7880
+bind_addresses:
+  - ""
+
+# Секреты должны совпадать с LIVEKIT_API_KEY и LIVEKIT_API_SECRET в .env
+# (секрет не короче 32 символов).
+keys:
+  APIreplace_with_your_key: replace_with_your_secret_at_least_32_chars_long
+
+rtc:
+  # TCP fallback для сетей, где заблокирован UDP
+  tcp_port: 7881
+  # Один фиксированный UDP-порт (самый простой вариант для single-node VPS)
+  udp_port: 7882
+  # Автоматическое определение внешнего белого IPv4 сервера
+  use_external_ip: true
+  # Если сервер за NAT и автоопределение не сработало, укажите белый IP вручную:
+  # node_ip: 203.0.113.10
+
+# Встроенный TURN-сервер (помогает игрокам за строгими мобильными/корпоративными NAT).
+# Если TURN не нужен, установите enabled: false.
+turn:
+  enabled: true
+  domain: livekit.yourdomain.com
+  tls_port: 5349
+  udp_port: 3478
+  # Если TLS для TURN терминируется внешним reverse proxy (Caddy/Nginx), укажите true.
+  # Если отдаёте сертификаты напрямую LiveKit, укажите cert_file и key_file и external_tls: false.
+  external_tls: true
+
+logging:
+  level: info

@@ -6,6 +6,7 @@ import {
   playerApi,
 } from '../services/api';
 import { connectSse, type SseConnection } from '../services/sse';
+import { useCallStore } from './call';
 import { useRollsStore } from './rolls';
 import type {
   Character,
@@ -83,6 +84,7 @@ export const usePlayerStore = defineStore('player', () => {
     error.value = null;
     disconnectEvents();
     useRollsStore().reset();
+    void useCallStore().reset();
   }
 
   function isAuthError(err: unknown): boolean {
@@ -135,6 +137,11 @@ export const usePlayerStore = defineStore('player', () => {
       return;
     }
 
+    if (event.type === 'CALL_UPDATED') {
+      useCallStore().handleSseCallUpdated(token.value);
+      return;
+    }
+
     if (event.type === 'SESSION_RESTORED') {
       void loadMe(undefined, { silent: true });
       void loadParty({ silent: true });
@@ -143,6 +150,7 @@ export const usePlayerStore = defineStore('player', () => {
         void loadRelations({ silent: true });
       }
       useRollsStore().handleSseRollsUpdated(token.value);
+      useCallStore().handleSseCallUpdated(token.value);
     }
   }
 
@@ -351,6 +359,7 @@ export const usePlayerStore = defineStore('player', () => {
 
     disconnectEvents();
     useRollsStore().reset();
+    void useCallStore().reset();
     token.value = nextToken;
     character.value = null;
     party.value = [];

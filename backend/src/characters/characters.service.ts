@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma, Visibility } from '@prisma/client';
+import { CallService } from '../call/call.service';
 import { EventsService } from '../events/events.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AvatarsService } from '../uploads/avatars.service';
@@ -40,6 +41,7 @@ export class CharactersService {
     private readonly prisma: PrismaService,
     private readonly avatarsService: AvatarsService,
     private readonly eventsService: EventsService,
+    private readonly callService: CallService,
   ) {}
 
   async findAllForGm() {
@@ -117,6 +119,7 @@ export class CharactersService {
     }
 
     await this.avatarsService.deleteAvatarByUrl(existing.avatarUrl);
+    await this.callService.evictCharacter(id);
     this.eventsService.revokeCharacterAccess(id);
     this.eventsService.emitCharacterUpdated(id);
     this.eventsService.emitRelationsUpdated();
@@ -143,6 +146,7 @@ export class CharactersService {
       include: gmCharacterInclude,
     });
 
+    await this.callService.evictCharacter(id);
     this.eventsService.revokeTokenAccess(existing.accessToken);
     this.eventsService.emitCharacterUpdated(id);
     return updated;

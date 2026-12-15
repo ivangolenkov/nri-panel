@@ -11,6 +11,11 @@ services:
       UPLOAD_DIR: "/data/uploads"
       STATIC_DIR: "/app/frontend/dist"
       GM_TOKEN: "${GM_TOKEN:-change-me-gm-secret-token}"
+      LIVEKIT_URL: "${LIVEKIT_URL:-}"
+      LIVEKIT_API_KEY: "${LIVEKIT_API_KEY:-}"
+      LIVEKIT_API_SECRET: "${LIVEKIT_API_SECRET:-}"
+      LIVEKIT_ROOM_PREFIX: "${LIVEKIT_ROOM_PREFIX:-nri-panel}"
+      LIVEKIT_TOKEN_TTL_SECONDS: "${LIVEKIT_TOKEN_TTL_SECONDS:-14400}"
     volumes:
       - ./data:/data
     restart: unless-stopped

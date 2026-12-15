@@ -213,8 +213,33 @@ export type SseEvent =
   | { type: 'QUESTS_UPDATED' }
   | { type: 'RELATIONS_UPDATED' }
   | { type: 'ROLLS_UPDATED' }
+  | { type: 'CALL_UPDATED' }
   | { type: 'SESSION_RESTORED' }
   | { type: 'ACCESS_REVOKED' };
+
+export interface CallStatus {
+  enabled: boolean;
+  isActive: boolean;
+  participantCount: number;
+  roomName: string | null;
+  pinnedIdentity: string | null;
+}
+
+export interface CallTokenResponse {
+  url: string;
+  token: string;
+  roomName: string;
+  identity: string;
+  displayName: string;
+  isModerator: boolean;
+  expiresAt: string;
+}
+
+export interface CallParticipantMetadata {
+  role: UserRole;
+  characterId: string | null;
+  avatarUrl: string | null;
+}
 
 export interface SessionSnapshotCharacter {
   id: string;
