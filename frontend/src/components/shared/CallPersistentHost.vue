@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import type { RemoteAudioTrack } from 'livekit-client';
+import { formatRecordingDuration } from '../../services/call-recorder';
 import { useCallStore } from '../../stores/call';
 
 const props = defineProps<{
@@ -29,6 +30,10 @@ const miniBarLabel = computed(() => {
   }
   return `В звонке · ${callStore.participants.length}`;
 });
+
+const formattedMiniRecDuration = computed(() =>
+  formatRecordingDuration(callStore.recordingDurationSeconds),
+);
 
 function syncRemoteAudioTracks(): void {
   const container = audioContainerEl.value;
@@ -105,6 +110,10 @@ onBeforeUnmount(() => {
 async function handleLeave(): Promise<void> {
   await callStore.leaveCall();
 }
+
+async function handleStopRecording(): Promise<void> {
+  await callStore.stopRecording();
+}
 </script>
 
 <template>
@@ -132,9 +141,37 @@ async function handleLeave(): Promise<void> {
         <span class="truncate text-xs font-semibold text-slate-100 hover:text-amber-200">
           {{ miniBarLabel }}
         </span>
+        <span
+          v-if="callStore.isRecording"
+          data-testid="call-mini-rec-badge"
+          class="inline-flex shrink-0 items-center gap-1 rounded-full bg-rose-600/90 px-2 py-0.5 text-[10px] font-bold tabular-nums text-white"
+        >
+          <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-white" />
+          REC {{ formattedMiniRecDuration }}
+        </span>
+        <span
+          v-else-if="callStore.otherActiveRecorders.length > 0"
+          data-testid="call-mini-remote-rec-badge"
+          class="inline-flex shrink-0 items-center gap-1 rounded-full bg-rose-500/25 px-2 py-0.5 text-[10px] font-bold text-rose-200"
+        >
+          <span class="h-1.5 w-1.5 animate-pulse rounded-full bg-rose-400" />
+          REC
+        </span>
       </button>
 
       <div class="flex shrink-0 items-center gap-1.5">
+        <button
+          v-if="callStore.isRecording"
+          type="button"
+          data-testid="call-mini-stop-rec-btn"
+          :disabled="callStore.recordingBusy"
+          aria-label="Остановить запись"
+          title="Остановить запись"
+          class="flex h-9 w-9 items-center justify-center rounded-full border border-rose-400/70 bg-rose-600/90 text-white transition hover:bg-rose-500 disabled:opacity-50"
+          @click="handleStopRecording"
+        >
+          <span class="h-2.5 w-2.5 rounded-[2px] bg-white" />
+        </button>
         <button
           type="button"
           data-testid="call-mini-mic-btn"

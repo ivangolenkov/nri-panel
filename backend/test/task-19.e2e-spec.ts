@@ -8,12 +8,18 @@ import { PrismaService } from '../src/prisma/prisma.service';
 import { createTestApp } from './helpers/test-app';
 import { createTestDatabase, type TestDatabase } from './helpers/test-db';
 
+interface ActiveRecorderBody {
+  identity: string;
+  displayName: string;
+}
+
 interface CallStatusBody {
   enabled: boolean;
   isActive: boolean;
   participantCount: number;
   roomName: string | null;
   pinnedIdentity: string | null;
+  activeRecorders: ActiveRecorderBody[];
 }
 
 interface CallTokenBody {
@@ -214,6 +220,7 @@ describe('TASK-19 & TASK-20: LiveKit WebRTC Calls, Presence & GM Pin (e2e)', () 
       participantCount: 0,
       roomName: null,
       pinnedIdentity: null,
+      activeRecorders: [],
     };
 
     const gmStatus = await request(httpServer)
@@ -292,6 +299,12 @@ describe('TASK-19 & TASK-20: LiveKit WebRTC Calls, Presence & GM Pin (e2e)', () 
       .expect(400);
 
     await request(httpServer)
+      .post('/api/call/presence')
+      .set('X-Access-Token', playerToken)
+      .send({ inCall: true, clientId: 'tab-1', isRecording: 'yes' })
+      .expect(400);
+
+    await request(httpServer)
       .patch('/api/gm/call/pin')
       .set('X-Access-Token', gmToken)
       .send({ identity: '' })
@@ -339,6 +352,7 @@ describe('TASK-19 & TASK-20: LiveKit WebRTC Calls, Presence & GM Pin (e2e)', () 
       participantCount: 0,
       roomName: 'campaign_alpha',
       pinnedIdentity: null,
+      activeRecorders: [],
     });
     expect(JSON.stringify(initialStatus)).not.toContain(apiSecret);
     expect(JSON.stringify(initialStatus)).not.toContain(apiKey);
@@ -434,10 +448,57 @@ describe('TASK-19 & TASK-20: LiveKit WebRTC Calls, Presence & GM Pin (e2e)', () 
       expect(gmJoinRes.body).toMatchObject({
         isActive: true,
         participantCount: 2,
+        activeRecorders: [],
       });
 
       await gmSse.waitForEventCount('CALL_UPDATED', 2);
       await playerSse.waitForEventCount('CALL_UPDATED', 2);
+
+      // Player starts local recording -> activeRecorders updated & SSE CALL_UPDATED sent
+      const pRecStartRes = await request(httpServer)
+        .post('/api/call/presence')
+        .set('X-Access-Token', createdChar.accessToken)
+        .send({ inCall: true, clientId: 'player-tab-1', isRecording: true })
+        .expect(200);
+      expect(pRecStartRes.body).toMatchObject({
+        activeRecorders: [
+          { identity: `player:${createdChar.id}`, displayName: 'Лира' },
+        ],
+      });
+
+      await gmSse.waitForEventCount('CALL_UPDATED', 3);
+      await playerSse.waitForEventCount('CALL_UPDATED', 3);
+
+      // GM also starts local recording -> GM listed first, then player
+      const gmRecStartRes = await request(httpServer)
+        .post('/api/call/presence')
+        .set('X-Access-Token', gmToken)
+        .send({ inCall: true, clientId: 'gm-tab-1', isRecording: true })
+        .expect(200);
+      expect(gmRecStartRes.body).toMatchObject({
+        activeRecorders: [
+          { identity: 'gm', displayName: 'Гейммастер' },
+          { identity: `player:${createdChar.id}`, displayName: 'Лира' },
+        ],
+      });
+
+      await gmSse.waitForEventCount('CALL_UPDATED', 4);
+      await playerSse.waitForEventCount('CALL_UPDATED', 4);
+
+      // GM stops recording while staying in call
+      const gmRecStopRes = await request(httpServer)
+        .post('/api/call/presence')
+        .set('X-Access-Token', gmToken)
+        .send({ inCall: true, clientId: 'gm-tab-1', isRecording: false })
+        .expect(200);
+      expect(gmRecStopRes.body).toMatchObject({
+        activeRecorders: [
+          { identity: `player:${createdChar.id}`, displayName: 'Лира' },
+        ],
+      });
+
+      await gmSse.waitForEventCount('CALL_UPDATED', 5);
+      await playerSse.waitForEventCount('CALL_UPDATED', 5);
 
       // GM pins player -> pinnedIdentity persisted & broadcast via SSE
       const pinRes = await request(httpServer)
@@ -449,8 +510,8 @@ describe('TASK-19 & TASK-20: LiveKit WebRTC Calls, Presence & GM Pin (e2e)', () 
         pinnedIdentity: `player:${createdChar.id}`,
       });
 
-      await gmSse.waitForEventCount('CALL_UPDATED', 3);
-      await playerSse.waitForEventCount('CALL_UPDATED', 3);
+      await gmSse.waitForEventCount('CALL_UPDATED', 6);
+      await playerSse.waitForEventCount('CALL_UPDATED', 6);
 
       // GM leaves call -> still Live because player is in call (count = 1)
       const gmLeaveRes = await request(httpServer)
@@ -461,17 +522,20 @@ describe('TASK-19 & TASK-20: LiveKit WebRTC Calls, Presence & GM Pin (e2e)', () 
       expect(gmLeaveRes.body).toMatchObject({
         isActive: true,
         participantCount: 1,
+        activeRecorders: [
+          { identity: `player:${createdChar.id}`, displayName: 'Лира' },
+        ],
       });
 
-      await gmSse.waitForEventCount('CALL_UPDATED', 4);
+      await gmSse.waitForEventCount('CALL_UPDATED', 7);
 
-      // Regenerating player token revokes access, evicts presence (isActive -> false), and clears their pin
+      // Regenerating player token revokes access, evicts presence & activeRecorders (isActive -> false), and clears their pin
       await request(httpServer)
         .post(`/api/gm/characters/${createdChar.id}/regenerate-token`)
         .set('X-Access-Token', gmToken)
         .expect(200);
 
-      await gmSse.waitForEventCount('CALL_UPDATED', 5);
+      await gmSse.waitForEventCount('CALL_UPDATED', 8);
 
       const afterRevokeStatus = await request(httpServer)
         .get('/api/call/status')
@@ -483,6 +547,7 @@ describe('TASK-19 & TASK-20: LiveKit WebRTC Calls, Presence & GM Pin (e2e)', () 
         participantCount: 0,
         roomName: 'campaign_alpha',
         pinnedIdentity: null,
+        activeRecorders: [],
       });
 
       await request(httpServer)

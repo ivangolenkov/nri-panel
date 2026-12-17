@@ -217,12 +217,18 @@ export type SseEvent =
   | { type: 'SESSION_RESTORED' }
   | { type: 'ACCESS_REVOKED' };
 
+export interface ActiveRecorderInfo {
+  identity: string;
+  displayName: string;
+}
+
 export interface CallStatus {
   enabled: boolean;
   isActive: boolean;
   participantCount: number;
   roomName: string | null;
   pinnedIdentity: string | null;
+  activeRecorders: ActiveRecorderInfo[];
 }
 
 export interface CallTokenResponse {

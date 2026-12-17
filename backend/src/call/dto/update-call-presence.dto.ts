@@ -1,4 +1,10 @@
-import { IsBoolean, IsString, MaxLength, MinLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsOptional,
+  IsString,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
 
 export class UpdateCallPresenceDto {
   @IsBoolean()
@@ -8,4 +14,8 @@ export class UpdateCallPresenceDto {
   @MinLength(1)
   @MaxLength(128)
   clientId!: string;
+
+  @IsOptional()
+  @IsBoolean()
+  isRecording?: boolean;
 }

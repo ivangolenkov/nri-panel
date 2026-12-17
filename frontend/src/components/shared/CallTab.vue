@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { Track } from 'livekit-client';
+import {
+  formatRecordingBytes,
+  formatRecordingDuration,
+  type RecordingMode,
+} from '../../services/call-recorder';
 import { useCallStore } from '../../stores/call';
 import type { UserRole } from '../../types/api';
 import CallParticipantTile from './CallParticipantTile.vue';
@@ -12,8 +17,22 @@ const props = defineProps<{
 
 const callStore = useCallStore();
 const showDevicePopover = ref(false);
+const showRecordPopover = ref(false);
+const selectedRecordMode = ref<RecordingMode>('video');
 const spotlightVideoEl = ref<HTMLVideoElement | null>(null);
 let attachedSpotlightTrack: Track | null = null;
+
+const formattedRecordingDuration = computed(() =>
+  formatRecordingDuration(callStore.recordingDurationSeconds),
+);
+
+const formattedRecordingSize = computed(() =>
+  formatRecordingBytes(callStore.recordingBytesWritten),
+);
+
+const otherRecordersLabel = computed(() =>
+  callStore.otherActiveRecorders.map((item) => item.displayName).join(', '),
+);
 
 const canScreenShare = computed(
   () =>
@@ -113,7 +132,28 @@ async function handleJoin(): Promise<void> {
 
 async function handleLeave(): Promise<void> {
   showDevicePopover.value = false;
+  showRecordPopover.value = false;
   await callStore.leaveCall();
+}
+
+function toggleDevicePopover(): void {
+  showRecordPopover.value = false;
+  showDevicePopover.value = !showDevicePopover.value;
+}
+
+function toggleRecordPopover(): void {
+  showDevicePopover.value = false;
+  showRecordPopover.value = !showRecordPopover.value;
+}
+
+async function handleStartRecording(): Promise<void> {
+  showRecordPopover.value = false;
+  await callStore.startRecording(selectedRecordMode.value);
+}
+
+async function handleStopRecording(): Promise<void> {
+  showRecordPopover.value = false;
+  await callStore.stopRecording();
 }
 
 async function handleTogglePin(identity: string): Promise<void> {
@@ -153,6 +193,43 @@ function handleVideoDeviceChange(event: Event): void {
         type="button"
         class="shrink-0 font-semibold text-rose-300 underline"
         @click="callStore.clearError()"
+      >
+        Скрыть
+      </button>
+    </div>
+
+    <div
+      v-if="callStore.recordingError"
+      data-testid="call-recording-error"
+      class="flex shrink-0 items-center justify-between gap-3 rounded-xl border border-rose-500/40 bg-rose-950/60 px-3.5 py-2.5 text-xs text-rose-200"
+      role="alert"
+    >
+      <span>{{ callStore.recordingError }}</span>
+      <button
+        type="button"
+        class="shrink-0 font-semibold text-rose-300 underline"
+        @click="callStore.clearRecordingError()"
+      >
+        Скрыть
+      </button>
+    </div>
+
+    <div
+      v-if="callStore.lastSavedRecording"
+      data-testid="call-recording-saved-banner"
+      class="flex shrink-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-500/40 bg-emerald-950/55 px-3.5 py-2.5 text-xs text-emerald-200"
+    >
+      <span>
+        Запись сохранена:
+        <strong class="font-semibold text-emerald-100">{{ callStore.lastSavedRecording.fileName }}</strong>
+        ({{ callStore.lastSavedRecording.mode === 'video' ? 'Видео + аудио' : 'Только аудио' }} ·
+        {{ formatRecordingDuration(callStore.lastSavedRecording.durationSeconds) }} ·
+        {{ formatRecordingBytes(callStore.lastSavedRecording.bytesWritten) }})
+      </span>
+      <button
+        type="button"
+        class="shrink-0 font-semibold text-emerald-300 underline"
+        @click="callStore.clearLastSavedRecording()"
       >
         Скрыть
       </button>
@@ -509,6 +586,30 @@ function handleVideoDeviceChange(event: Event): void {
                 <span class="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
                 Говорит
               </span>
+
+              <span
+                v-if="callStore.isRecording"
+                data-testid="call-local-recording-badge"
+                class="inline-flex items-center gap-1.5 rounded-full border border-rose-500/70 bg-rose-950/85 px-3 py-1 text-xs font-semibold tabular-nums text-rose-100 backdrop-blur-xs"
+              >
+                <span class="h-2 w-2 animate-pulse rounded-full bg-rose-500" />
+                REC · {{ callStore.recordingMode === 'video' ? 'Видео' : 'Аудио' }} · {{ formattedRecordingDuration }}
+                <span
+                  v-if="callStore.recordingBytesWritten > 0"
+                  class="text-rose-200/90"
+                >
+                  · {{ formattedRecordingSize }}
+                </span>
+              </span>
+
+              <span
+                v-if="callStore.otherActiveRecorders.length > 0"
+                data-testid="call-remote-recording-badge"
+                class="inline-flex items-center gap-1.5 rounded-full border border-rose-500/60 bg-slate-950/85 px-3 py-1 text-xs font-semibold text-rose-200 backdrop-blur-xs"
+              >
+                <span class="h-2 w-2 animate-pulse rounded-full bg-rose-500" />
+                REC · Записывает: {{ otherRecordersLabel }}
+              </span>
             </div>
 
             <!-- Top-right GM Unpin button when someone is pinned -->
@@ -608,6 +709,97 @@ function handleVideoDeviceChange(event: Event): void {
 
       <!-- Bottom Icon Control Dock -->
       <footer class="relative flex shrink-0 flex-wrap items-center justify-center gap-3 rounded-2xl border border-slate-800 bg-slate-900/95 px-4 py-2.5 shadow-lg">
+        <!-- Floating Local Recording Options Popover -->
+        <div
+          v-if="showRecordPopover && !callStore.isRecording"
+          data-testid="call-record-popover"
+          class="absolute bottom-full left-1/2 z-20 mb-2 w-full max-w-md -translate-x-1/2 rounded-2xl border border-slate-700 bg-slate-900 p-4 shadow-2xl"
+        >
+          <div class="mb-3 flex items-center justify-between">
+            <span class="text-xs font-semibold text-slate-100">Локальная запись звонка</span>
+            <button
+              type="button"
+              class="text-xs text-slate-400 hover:text-slate-100"
+              @click="showRecordPopover = false"
+            >
+              Закрыть
+            </button>
+          </div>
+
+          <div class="space-y-2.5">
+            <button
+              type="button"
+              data-testid="call-record-mode-video"
+              :aria-pressed="selectedRecordMode === 'video'"
+              :class="[
+                'w-full rounded-xl border p-3 text-left transition',
+                selectedRecordMode === 'video'
+                  ? 'border-rose-400/70 bg-rose-500/15 text-slate-100'
+                  : 'border-slate-700 bg-slate-950/70 text-slate-300 hover:border-slate-600',
+              ]"
+              @click="selectedRecordMode = 'video'"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold">Видео + аудио (Canvas)</span>
+                <span
+                  v-if="selectedRecordMode === 'video'"
+                  class="rounded-full bg-rose-500/25 px-2 py-0.5 text-[10px] font-semibold text-rose-200"
+                >
+                  Выбрано
+                </span>
+              </div>
+              <p class="mt-1 text-[11px] leading-relaxed text-slate-400">
+                Записывает главную сцену, камеры/аватары участников и голоса всех в звонке.
+                Переходить по вкладкам панели можно свободно; не сворачивайте окно браузера, чтобы видео не притормаживало.
+              </p>
+            </button>
+
+            <button
+              type="button"
+              data-testid="call-record-mode-audio"
+              :aria-pressed="selectedRecordMode === 'audio'"
+              :class="[
+                'w-full rounded-xl border p-3 text-left transition',
+                selectedRecordMode === 'audio'
+                  ? 'border-rose-400/70 bg-rose-500/15 text-slate-100'
+                  : 'border-slate-700 bg-slate-950/70 text-slate-300 hover:border-slate-600',
+              ]"
+              @click="selectedRecordMode = 'audio'"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-xs font-bold">Только аудио</span>
+                <span
+                  v-if="selectedRecordMode === 'audio'"
+                  class="rounded-full bg-rose-500/25 px-2 py-0.5 text-[10px] font-semibold text-rose-200"
+                >
+                  Выбрано
+                </span>
+              </div>
+              <p class="mt-1 text-[11px] leading-relaxed text-slate-400">
+                Лёгкая запись голосов всех участников. Стабильно работает даже при свёрнутом браузере и на длинных сессиях.
+              </p>
+            </button>
+
+            <p class="text-[11px] text-slate-400">
+              {{
+                callStore.directDiskSupported
+                  ? 'Файл будет сохраняться напрямую на диск в реальном времени.'
+                  : 'После остановки записи браузер автоматически скачает готовый файл.'
+              }}
+            </p>
+
+            <button
+              type="button"
+              data-testid="call-record-start-btn"
+              :disabled="callStore.recordingBusy"
+              class="min-h-10 w-full rounded-xl bg-rose-600 px-4 py-2 text-xs font-bold text-white shadow-md transition hover:bg-rose-500 disabled:opacity-50"
+              @click="handleStartRecording"
+            >
+              Начать запись
+            </button>
+          </div>
+        </div>
+
         <!-- Floating Device Selector Popover -->
         <div
           v-if="showDevicePopover"
@@ -845,6 +1037,60 @@ function handleVideoDeviceChange(event: Event): void {
           </svg>
         </button>
 
+        <!-- Local Recording Icon Button -->
+        <button
+          v-if="callStore.isRecording"
+          type="button"
+          data-testid="call-record-stop-btn"
+          :disabled="callStore.recordingBusy"
+          aria-label="Остановить локальную запись"
+          title="Остановить локальную запись"
+          class="flex h-12 items-center justify-center gap-2 rounded-full border border-rose-400/80 bg-rose-600/90 px-4 text-xs font-bold tabular-nums text-white shadow-md transition hover:bg-rose-500 disabled:opacity-50"
+          @click="handleStopRecording"
+        >
+          <span class="h-3 w-3 rounded-xs bg-white" />
+          <span>{{ formattedRecordingDuration }}</span>
+        </button>
+
+        <button
+          v-else
+          type="button"
+          data-testid="call-record-btn"
+          :disabled="!callStore.recordingSupported || callStore.recordingBusy"
+          :aria-expanded="showRecordPopover"
+          :aria-label="callStore.recordingSupported ? 'Локальная запись звонка' : 'Локальная запись не поддерживается в этом браузере'"
+          :title="callStore.recordingSupported ? 'Локальная запись звонка' : 'Локальная запись не поддерживается в этом браузере'"
+          :class="[
+            'flex h-12 w-12 items-center justify-center rounded-full border transition disabled:opacity-40',
+            showRecordPopover
+              ? 'border-rose-400/70 bg-rose-500/20 text-rose-200'
+              : 'border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700 hover:text-rose-200',
+          ]"
+          @click="toggleRecordPopover"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            class="h-5 w-5"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true"
+          >
+            <circle
+              cx="12"
+              cy="12"
+              r="9"
+            />
+            <circle
+              cx="12"
+              cy="12"
+              r="4"
+              fill="currentColor"
+              stroke="none"
+            />
+          </svg>
+        </button>
+
         <!-- Devices Settings Icon Button -->
         <button
           type="button"
@@ -858,7 +1104,7 @@ function handleVideoDeviceChange(event: Event): void {
               ? 'border-amber-400/60 bg-amber-500/15 text-amber-200'
               : 'border-slate-700 bg-slate-800 text-slate-300 hover:bg-slate-700',
           ]"
-          @click="showDevicePopover = !showDevicePopover"
+          @click="toggleDevicePopover"
         >
           <svg
             viewBox="0 0 24 24"

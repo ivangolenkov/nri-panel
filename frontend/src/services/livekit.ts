@@ -59,6 +59,8 @@ export interface CallParticipantSnapshot {
   cameraTrack: Track | null;
   screenShareTrack: Track | null;
   audioTrack: RemoteAudioTrack | null;
+  localAudioTrack?: Track | null;
+  screenShareAudioTrack?: Track | null;
 }
 
 export interface LiveKitConnectOptions {
@@ -135,6 +137,9 @@ function mapParticipant(
   const micPub = participant.getTrackPublication(lk.Track.Source.Microphone);
   const camPub = participant.getTrackPublication(lk.Track.Source.Camera);
   const screenPub = participant.getTrackPublication(lk.Track.Source.ScreenShare);
+  const screenAudioPub = participant.getTrackPublication(
+    lk.Track.Source.ScreenShareAudio,
+  );
 
   const micEnabled = Boolean(micPub && !micPub.isMuted);
   const cameraTrack =
@@ -146,6 +151,14 @@ function mapParticipant(
   const audioTrack =
     !isLocal && micPub && !micPub.isMuted && micPub.track
       ? markRaw(micPub.track as RemoteAudioTrack)
+      : null;
+  const localAudioTrack =
+    isLocal && micPub && !micPub.isMuted && micPub.track
+      ? markRaw(micPub.track)
+      : null;
+  const screenShareAudioTrack =
+    screenAudioPub && !screenAudioPub.isMuted && screenAudioPub.track
+      ? markRaw(screenAudioPub.track)
       : null;
 
   return {
@@ -168,6 +181,8 @@ function mapParticipant(
     cameraTrack,
     screenShareTrack,
     audioTrack,
+    localAudioTrack,
+    screenShareAudioTrack,
   };
 }
 

@@ -32,6 +32,11 @@ export class CallController {
     @CurrentUser() user: AuthUser,
     @Body() dto: UpdateCallPresenceDto,
   ) {
-    return this.callService.updatePresence(user, dto.inCall, dto.clientId);
+    return this.callService.updatePresence(
+      user,
+      dto.inCall,
+      dto.clientId,
+      dto.isRecording ?? false,
+    );
   }
 }

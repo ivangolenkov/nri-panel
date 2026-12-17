@@ -447,7 +447,7 @@ export const callApi = {
 
   updatePresence(
     token: string,
-    payload: { inCall: boolean; clientId: string },
+    payload: { inCall: boolean; clientId: string; isRecording?: boolean },
   ): Promise<CallStatus> {
     return apiRequest<CallStatus>('/api/call/presence', {
       token,

@@ -11,6 +11,14 @@ import { createMemoryHistory } from 'vue-router';
 import App from '../App.vue';
 import { createAppRouter } from '../router';
 import {
+  type CallRecorderCallbacks,
+  type CallRecorderInstance,
+  type CallRecorderSceneSnapshot,
+  type CallRecordingResult,
+  type RecordingMode,
+  setCallRecorderFactory,
+} from '../services/call-recorder';
+import {
   type CallParticipantSnapshot,
   type LiveKitConnectOptions,
   type LiveKitSession,
@@ -289,10 +297,12 @@ describe('Full-screen Call Tab, Device Permissions & GM Pin (TASK-19 / TASK-20)'
     MockEventSource.instances = [];
     vi.stubGlobal('EventSource', MockEventSource);
     setLiveKitSessionFactory(null);
+    setCallRecorderFactory(null);
   });
 
   afterEach(() => {
     setLiveKitSessionFactory(null);
+    setCallRecorderFactory(null);
     cleanup();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
@@ -317,6 +327,7 @@ describe('Full-screen Call Tab, Device Permissions & GM Pin (TASK-19 / TASK-20)'
             participantCount: 0,
             roomName: null,
             pinnedIdentity: null,
+            activeRecorders: [],
           };
           return Promise.resolve(jsonResponse(disabled));
         }
@@ -345,6 +356,7 @@ describe('Full-screen Call Tab, Device Permissions & GM Pin (TASK-19 / TASK-20)'
       participantCount: 0,
       roomName: 'nri-panel',
       pinnedIdentity: null,
+      activeRecorders: [],
     };
 
     const controllers: FakeSessionController[] = [];
@@ -470,6 +482,7 @@ describe('Full-screen Call Tab, Device Permissions & GM Pin (TASK-19 / TASK-20)'
       participantCount: 0,
       roomName: 'nri-panel',
       pinnedIdentity: null,
+      activeRecorders: [],
     };
 
     setLiveKitSessionFactory((callbacks) => {
@@ -549,5 +562,213 @@ describe('Full-screen Call Tab, Device Permissions & GM Pin (TASK-19 / TASK-20)'
       expect(stage.getAttribute('data-spotlight-identity')).toBe('gm');
       expect(stage.getAttribute('data-spotlight-reason')).toBe('speaker');
     });
+  });
+
+  it('supports local audio-only and Canvas video+audio recording across tabs, syncs REC presence, and auto-stops on leave (TASK-21)', async () => {
+    stubMediaDevicesWithPermissionFlow();
+
+    let callStatus: CallStatus = {
+      enabled: true,
+      isActive: false,
+      participantCount: 0,
+      roomName: 'nri-panel',
+      pinnedIdentity: null,
+      activeRecorders: [],
+    };
+
+    const presencePayloads: Array<{
+      inCall: boolean;
+      isRecording?: boolean;
+      clientId: string;
+    }> = [];
+
+    const startedModes: RecordingMode[] = [];
+    const sceneUpdates: CallRecorderSceneSnapshot[] = [];
+    let stopCalls = 0;
+
+    setLiveKitSessionFactory((callbacks) => {
+      return createFakeSessionController(callbacks).session;
+    });
+
+    setCallRecorderFactory((callbacks: CallRecorderCallbacks): CallRecorderInstance => {
+      let currentMode: RecordingMode = 'video';
+      let currentFileName = '';
+      let active = false;
+
+      return {
+        async start(mode, initialScene) {
+          currentMode = mode;
+          startedModes.push(mode);
+          sceneUpdates.push(initialScene);
+          active = true;
+          currentFileName =
+            mode === 'video' ? 'nri-call-party-video.webm' : 'nri-call-party-audio.webm';
+          callbacks.onProgress({
+            durationSeconds: 12,
+            bytesWritten: mode === 'video' ? 2_500_000 : 180_000,
+            storageBackend: 'file-system',
+            fileName: currentFileName,
+          });
+          return {
+            started: true,
+            fileName: currentFileName,
+            storageBackend: 'file-system',
+            mimeType: mode === 'video' ? 'video/webm;codecs=vp9,opus' : 'audio/webm;codecs=opus',
+          };
+        },
+        updateScene(scene) {
+          if (active) {
+            sceneUpdates.push(scene);
+          }
+        },
+        async stop(): Promise<CallRecordingResult | null> {
+          if (!active) {
+            return null;
+          }
+          active = false;
+          stopCalls += 1;
+          return {
+            fileName: currentFileName,
+            mode: currentMode,
+            durationSeconds: 12,
+            bytesWritten: currentMode === 'video' ? 2_500_000 : 180_000,
+            storageBackend: 'file-system',
+            mimeType:
+              currentMode === 'video'
+                ? 'video/webm;codecs=vp9,opus'
+                : 'audio/webm;codecs=opus',
+          };
+        },
+      };
+    });
+
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockImplementation((input, init) => {
+        const url = String(input);
+        const method = init?.method ?? 'GET';
+
+        if (url === '/api/me' && method === 'GET') {
+          return Promise.resolve(jsonResponse(makeCharacter()));
+        }
+        if (
+          url === '/api/party' ||
+          url === '/api/quests' ||
+          url === '/api/relations'
+        ) {
+          return Promise.resolve(jsonResponse([]));
+        }
+        if (url === '/api/call/status' && method === 'GET') {
+          return Promise.resolve(jsonResponse(callStatus));
+        }
+        if (url === '/api/call/token' && method === 'POST') {
+          const payload: CallTokenResponse = {
+            url: 'wss://livekit.example.test',
+            token: 'fake-livekit-jwt',
+            roomName: 'nri-panel',
+            identity: 'player:char-1',
+            displayName: 'Эльвира',
+            isModerator: false,
+            expiresAt: '2026-12-16T12:00:00.000Z',
+          };
+          return Promise.resolve(jsonResponse(payload));
+        }
+        if (url === '/api/call/presence' && method === 'POST') {
+          const body = JSON.parse(String(init?.body)) as {
+            inCall: boolean;
+            isRecording?: boolean;
+            clientId: string;
+          };
+          presencePayloads.push(body);
+          callStatus = {
+            ...callStatus,
+            isActive: body.inCall,
+            participantCount: body.inCall ? 1 : 0,
+            activeRecorders:
+              body.inCall && body.isRecording
+                ? [{ identity: 'player:char-1', displayName: 'Эльвира' }]
+                : [],
+          };
+          return Promise.resolve(jsonResponse(callStatus));
+        }
+        return Promise.reject(new Error(`Unexpected request: ${method} ${url}`));
+      });
+
+    vi.stubGlobal('fetch', fetchMock);
+    await mountRoute('/c/player-token-1');
+
+    await fireEvent.click(await screen.findByTestId('player-tab-call'));
+    await fireEvent.click(await screen.findByTestId('call-join-btn'));
+    await screen.findByTestId('call-spotlight-stage');
+
+    // Open recording options popover -> choose Audio-only mode and start
+    await fireEvent.click(screen.getByTestId('call-record-btn'));
+    await screen.findByTestId('call-record-popover');
+    await fireEvent.click(screen.getByTestId('call-record-mode-audio'));
+    await fireEvent.click(screen.getByTestId('call-record-start-btn'));
+
+    const localRecBadge = await screen.findByTestId('call-local-recording-badge');
+    expect(localRecBadge.textContent).toContain('Аудио');
+    expect(localRecBadge.textContent).toContain('00:12');
+    expect(startedModes).toEqual(['audio']);
+    expect(
+      presencePayloads.some((p) => p.inCall && p.isRecording === true),
+    ).toBe(true);
+
+    // Switch to another tab inside NRI Panel -> recording continues and mini-bar shows REC + Stop button
+    await fireEvent.click(screen.getByTestId('player-tab-party'));
+    const miniRecBadge = await screen.findByTestId('call-mini-rec-badge');
+    expect(miniRecBadge.textContent).toContain('REC 00:12');
+    expect(stopCalls).toBe(0);
+
+    // Stop recording right from the mini-bar
+    await fireEvent.click(screen.getByTestId('call-mini-stop-rec-btn'));
+    await waitFor(() => {
+      expect(stopCalls).toBe(1);
+    });
+    expect(
+      presencePayloads.some((p) => p.inCall && p.isRecording === false),
+    ).toBe(true);
+
+    // Return to Call tab -> confirmation banner displays saved audio filename
+    await fireEvent.click(screen.getByTestId('call-mini-return-btn'));
+    const savedBanner = await screen.findByTestId('call-recording-saved-banner');
+    expect(savedBanner.textContent).toContain('nri-call-party-audio.webm');
+    expect(savedBanner.textContent).toContain('Только аудио');
+
+    // Start Canvas Video + Audio recording
+    await fireEvent.click(screen.getByTestId('call-record-btn'));
+    await screen.findByTestId('call-record-popover');
+    await fireEvent.click(screen.getByTestId('call-record-mode-video'));
+    await fireEvent.click(screen.getByTestId('call-record-start-btn'));
+
+    const videoRecBadge = await screen.findByTestId('call-local-recording-badge');
+    expect(videoRecBadge.textContent).toContain('Видео');
+    expect(startedModes).toEqual(['audio', 'video']);
+
+    // Remote participant starts recording -> SSE CALL_UPDATED shows remote REC badge
+    callStatus = {
+      ...callStatus,
+      activeRecorders: [
+        { identity: 'gm', displayName: 'Гейммастер' },
+        { identity: 'player:char-1', displayName: 'Эльвира' },
+      ],
+    };
+    MockEventSource.instances[0]?.emitMessage({ type: 'CALL_UPDATED' });
+    const remoteRecBadge = await screen.findByTestId(
+      'call-remote-recording-badge',
+    );
+    expect(remoteRecBadge.textContent).toContain('Гейммастер');
+
+    // Leaving call while recording automatically stops and saves the recording
+    await fireEvent.click(screen.getByTestId('call-leave-btn'));
+    await waitFor(() => {
+      expect(stopCalls).toBe(2);
+    });
+    const savedVideoBanner = await screen.findByTestId(
+      'call-recording-saved-banner',
+    );
+    expect(savedVideoBanner.textContent).toContain('nri-call-party-video.webm');
+    expect(savedVideoBanner.textContent).toContain('Видео + аудио');
   });
 });

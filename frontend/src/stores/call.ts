@@ -1,6 +1,17 @@
 import { defineStore } from 'pinia';
-import { computed, ref, shallowRef } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import { callApi } from '../services/api';
+import {
+  type CallRecorderInstance,
+  type CallRecorderSceneSnapshot,
+  type CallRecordingResult,
+  createCallRecorder,
+  isCallRecordingSupported,
+  type RecordingMode,
+  type RecordingStatus,
+  type RecordingStorageBackend,
+  supportsDirectDiskRecording,
+} from '../services/call-recorder';
 import {
   type CallConnectionState,
   type CallDeviceInfo,
@@ -10,6 +21,7 @@ import {
   type MediaPermissionState,
   requestMediaPermissionsAndListDevices,
 } from '../services/livekit';
+import type { ActiveRecorderInfo } from '../types/api';
 
 export type SpotlightReason = 'pinned' | 'screen' | 'speaker' | 'default';
 
@@ -31,6 +43,7 @@ export const useCallStore = defineStore('call', () => {
   const serverParticipantCount = ref(0);
   const roomName = ref<string | null>(null);
   const pinnedIdentity = ref<string | null>(null);
+  const activeRecorders = ref<ActiveRecorderInfo[]>([]);
   const statusLoaded = ref(false);
 
   const connectionState = ref<CallConnectionState>('idle');
@@ -54,18 +67,52 @@ export const useCallStore = defineStore('call', () => {
   const mediaBusy = ref(false);
   const error = ref<string | null>(null);
 
+  const recordingStatus = ref<RecordingStatus>('idle');
+  const recordingMode = ref<RecordingMode>('video');
+  const recordingDurationSeconds = ref(0);
+  const recordingBytesWritten = ref(0);
+  const recordingStorageBackend = ref<RecordingStorageBackend | null>(null);
+  const recordingFileName = ref<string | null>(null);
+  const recordingError = ref<string | null>(null);
+  const lastSavedRecording = ref<CallRecordingResult | null>(null);
+
   const clientId = generateClientId();
   let session: LiveKitSession | null = null;
+  let recorder: CallRecorderInstance | null = null;
   let activeSessionToken: string | null = null;
   let sessionVersion = 0;
   let presenceTimer: ReturnType<typeof setInterval> | null = null;
   let pageHideListener: (() => void) | null = null;
+  let beforeUnloadListener: ((event: BeforeUnloadEvent) => void) | null = null;
 
   const inCall = computed(
     () =>
       connectionState.value === 'connecting' ||
       connectionState.value === 'connected' ||
       connectionState.value === 'reconnecting',
+  );
+
+  const isRecording = computed(() => recordingStatus.value === 'recording');
+  const recordingBusy = computed(
+    () =>
+      recordingStatus.value === 'starting' ||
+      recordingStatus.value === 'stopping',
+  );
+  const recordingSupported = computed(() => isCallRecordingSupported());
+  const directDiskSupported = computed(() => supportsDirectDiskRecording());
+
+  const localIdentity = computed(
+    () => participants.value.find((p) => p.isLocal)?.identity ?? null,
+  );
+
+  const otherActiveRecorders = computed(() =>
+    activeRecorders.value.filter(
+      (item) => !localIdentity.value || item.identity !== localIdentity.value,
+    ),
+  );
+
+  const hasAnyActiveRecording = computed(
+    () => isRecording.value || activeRecorders.value.length > 0,
   );
 
   const participantCount = computed(() =>
@@ -142,6 +189,7 @@ export const useCallStore = defineStore('call', () => {
     participantCount: number;
     roomName: string | null;
     pinnedIdentity: string | null;
+    activeRecorders?: ActiveRecorderInfo[];
   }): void {
     enabled.value = Boolean(status.enabled);
     isActive.value = Boolean(status.isActive);
@@ -149,8 +197,50 @@ export const useCallStore = defineStore('call', () => {
       typeof status.participantCount === 'number' ? status.participantCount : 0;
     roomName.value = status.roomName ?? null;
     pinnedIdentity.value = status.pinnedIdentity ?? null;
+    activeRecorders.value = Array.isArray(status.activeRecorders)
+      ? status.activeRecorders
+      : [];
     statusLoaded.value = true;
   }
+
+  function buildRecorderScene(): CallRecorderSceneSnapshot {
+    return {
+      participants: participants.value,
+      spotlightParticipant: spotlight.value.participant,
+      spotlightReason: spotlight.value.reason,
+      participantVolumes: participantVolumes.value,
+      roomName: roomName.value,
+    };
+  }
+
+  function attachBeforeUnloadGuard(): void {
+    detachBeforeUnloadGuard();
+    if (typeof window === 'undefined') {
+      return;
+    }
+    beforeUnloadListener = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', beforeUnloadListener);
+  }
+
+  function detachBeforeUnloadGuard(): void {
+    if (beforeUnloadListener && typeof window !== 'undefined') {
+      window.removeEventListener('beforeunload', beforeUnloadListener);
+      beforeUnloadListener = null;
+    }
+  }
+
+  watch(
+    [participants, spotlight, participantVolumes, roomName],
+    () => {
+      if (recorder && recordingStatus.value === 'recording') {
+        recorder.updateScene(buildRecorderScene());
+      }
+    },
+    { deep: false },
+  );
 
   function stopPresenceTracking(): void {
     if (presenceTimer) {
@@ -163,7 +253,11 @@ export const useCallStore = defineStore('call', () => {
     }
   }
 
-  async function reportPresence(token: string, nextInCall: boolean): Promise<void> {
+  async function reportPresence(
+    token: string,
+    nextInCall: boolean,
+    nextRecording: boolean = isRecording.value,
+  ): Promise<void> {
     if (!token || token.trim().length === 0) {
       return;
     }
@@ -171,6 +265,7 @@ export const useCallStore = defineStore('call', () => {
       const status = await callApi.updatePresence(token, {
         inCall: nextInCall,
         clientId,
+        isRecording: nextInCall ? nextRecording : false,
       });
       if (activeSessionToken === token) {
         applyStatus(status);
@@ -182,11 +277,11 @@ export const useCallStore = defineStore('call', () => {
 
   function startPresenceTracking(token: string): void {
     stopPresenceTracking();
-    void reportPresence(token, true);
+    void reportPresence(token, true, isRecording.value);
 
     presenceTimer = setInterval(() => {
       if (inCall.value && activeSessionToken === token) {
-        void reportPresence(token, true);
+        void reportPresence(token, true, isRecording.value);
       }
     }, PRESENCE_HEARTBEAT_MS);
 
@@ -200,7 +295,11 @@ export const useCallStore = defineStore('call', () => {
               'Content-Type': 'application/json',
               'X-Access-Token': token,
             },
-            body: JSON.stringify({ inCall: false, clientId }),
+            body: JSON.stringify({
+              inCall: false,
+              isRecording: false,
+              clientId,
+            }),
           }).catch(() => {});
         }
       };
@@ -259,6 +358,7 @@ export const useCallStore = defineStore('call', () => {
         serverParticipantCount.value = 0;
         roomName.value = null;
         pinnedIdentity.value = null;
+        activeRecorders.value = [];
       }
     }
   }
@@ -330,9 +430,12 @@ export const useCallStore = defineStore('call', () => {
           if (currentVersion !== sessionVersion) {
             return;
           }
+          if (recorder) {
+            void stopRecording();
+          }
           stopPresenceTracking();
           if (activeSessionToken) {
-            void reportPresence(activeSessionToken, false);
+            void reportPresence(activeSessionToken, false, false);
           }
           session = null;
           connectionState.value = 'idle';
@@ -383,7 +486,138 @@ export const useCallStore = defineStore('call', () => {
     }
   }
 
+  async function startRecording(mode: RecordingMode): Promise<boolean> {
+    if (!inCall.value || recordingStatus.value !== 'idle') {
+      return false;
+    }
+
+    const currentVersion = sessionVersion;
+    recordingMode.value = mode;
+    recordingStatus.value = 'starting';
+    recordingError.value = null;
+    lastSavedRecording.value = null;
+    recordingDurationSeconds.value = 0;
+    recordingBytesWritten.value = 0;
+    recordingFileName.value = null;
+    recordingStorageBackend.value = null;
+
+    const nextRecorder = createCallRecorder({
+      onProgress: (progress) => {
+        if (currentVersion !== sessionVersion || recorder !== nextRecorder) {
+          return;
+        }
+        recordingDurationSeconds.value = progress.durationSeconds;
+        recordingBytesWritten.value = progress.bytesWritten;
+        recordingStorageBackend.value = progress.storageBackend;
+        recordingFileName.value = progress.fileName;
+      },
+      onError: (message) => {
+        if (currentVersion !== sessionVersion || recorder !== nextRecorder) {
+          return;
+        }
+        recordingError.value = message;
+      },
+    });
+
+    recorder = nextRecorder;
+
+    try {
+      const started = await nextRecorder.start(mode, buildRecorderScene());
+      if (currentVersion !== sessionVersion || !inCall.value) {
+        if (recorder === nextRecorder) {
+          recorder = null;
+        }
+        await nextRecorder.stop().catch(() => {});
+        if (currentVersion === sessionVersion) {
+          recordingStatus.value = 'idle';
+        }
+        return false;
+      }
+
+      if (!started.started) {
+        if (recorder === nextRecorder) {
+          recorder = null;
+        }
+        recordingStatus.value = 'idle';
+        return false;
+      }
+
+      recordingStatus.value = 'recording';
+      recordingFileName.value = started.fileName ?? null;
+      recordingStorageBackend.value = started.storageBackend ?? null;
+      attachBeforeUnloadGuard();
+
+      if (activeSessionToken) {
+        void reportPresence(activeSessionToken, true, true);
+      }
+      return true;
+    } catch (err: unknown) {
+      if (recorder === nextRecorder) {
+        recorder = null;
+      }
+      if (currentVersion === sessionVersion) {
+        recordingStatus.value = 'idle';
+        recordingError.value = toErrorMessage(
+          err,
+          'Не удалось начать локальную запись звонка.',
+        );
+      }
+      return false;
+    }
+  }
+
+  async function stopRecording(): Promise<CallRecordingResult | null> {
+    const activeRec = recorder;
+    if (
+      !activeRec ||
+      recordingStatus.value === 'idle' ||
+      recordingStatus.value === 'stopping'
+    ) {
+      return null;
+    }
+
+    recorder = null;
+    recordingStatus.value = 'stopping';
+    detachBeforeUnloadGuard();
+
+    try {
+      const saved = await activeRec.stop();
+      if (saved) {
+        lastSavedRecording.value = saved;
+      }
+      return saved;
+    } catch (err: unknown) {
+      recordingError.value = toErrorMessage(
+        err,
+        'Не удалось корректно завершить сохранение записи.',
+      );
+      return null;
+    } finally {
+      recordingStatus.value = 'idle';
+      recordingDurationSeconds.value = 0;
+      recordingBytesWritten.value = 0;
+      recordingFileName.value = null;
+      recordingStorageBackend.value = null;
+
+      if (inCall.value && activeSessionToken) {
+        void reportPresence(activeSessionToken, true, false);
+      }
+    }
+  }
+
+  function clearRecordingError(): void {
+    recordingError.value = null;
+  }
+
+  function clearLastSavedRecording(): void {
+    lastSavedRecording.value = null;
+  }
+
   async function leaveCall(): Promise<void> {
+    if (recorder) {
+      await stopRecording();
+    }
+
     const tokenToNotify = activeSessionToken;
     const wasInCall = inCall.value || session !== null;
     stopPresenceTracking();
@@ -402,7 +636,7 @@ export const useCallStore = defineStore('call', () => {
     }
 
     if (wasInCall && tokenToNotify) {
-      await reportPresence(tokenToNotify, false);
+      await reportPresence(tokenToNotify, false, false);
     }
   }
 
@@ -537,10 +771,13 @@ export const useCallStore = defineStore('call', () => {
   async function reset(): Promise<void> {
     const tokenToNotify = activeSessionToken;
     const wasInCall = inCall.value || session !== null;
+    const activeRec = recorder;
+    recorder = null;
 
     sessionVersion += 1;
     activeSessionToken = null;
     stopPresenceTracking();
+    detachBeforeUnloadGuard();
 
     const current = session;
     session = null;
@@ -550,6 +787,7 @@ export const useCallStore = defineStore('call', () => {
     serverParticipantCount.value = 0;
     roomName.value = null;
     pinnedIdentity.value = null;
+    activeRecorders.value = [];
     statusLoaded.value = false;
     connectionState.value = 'idle';
     participants.value = [];
@@ -568,13 +806,28 @@ export const useCallStore = defineStore('call', () => {
     mutatingPin.value = false;
     mediaBusy.value = false;
     error.value = null;
+    recordingStatus.value = 'idle';
+    recordingMode.value = 'video';
+    recordingDurationSeconds.value = 0;
+    recordingBytesWritten.value = 0;
+    recordingStorageBackend.value = null;
+    recordingFileName.value = null;
+    recordingError.value = null;
+    lastSavedRecording.value = null;
 
+    if (activeRec) {
+      await activeRec.stop().catch(() => {});
+    }
     if (current) {
       await current.disconnect().catch(() => {});
     }
     if (wasInCall && tokenToNotify) {
       void callApi
-        .updatePresence(tokenToNotify, { inCall: false, clientId })
+        .updatePresence(tokenToNotify, {
+          inCall: false,
+          isRecording: false,
+          clientId,
+        })
         .catch(() => {});
     }
   }
@@ -584,6 +837,7 @@ export const useCallStore = defineStore('call', () => {
     isActive,
     roomName,
     pinnedIdentity,
+    activeRecorders,
     statusLoaded,
     connectionState,
     participants,
@@ -601,7 +855,21 @@ export const useCallStore = defineStore('call', () => {
     mutatingPin,
     mediaBusy,
     error,
+    recordingStatus,
+    recordingMode,
+    recordingDurationSeconds,
+    recordingBytesWritten,
+    recordingStorageBackend,
+    recordingFileName,
+    recordingError,
+    lastSavedRecording,
     inCall,
+    isRecording,
+    recordingBusy,
+    recordingSupported,
+    directDiskSupported,
+    otherActiveRecorders,
+    hasAnyActiveRecording,
     participantCount,
     activeSpeaker,
     activeScreenShare,
@@ -621,6 +889,10 @@ export const useCallStore = defineStore('call', () => {
     getParticipantVolume,
     setParticipantVolume,
     pinParticipant,
+    startRecording,
+    stopRecording,
+    clearRecordingError,
+    clearLastSavedRecording,
     clearError,
     reset,
   };
